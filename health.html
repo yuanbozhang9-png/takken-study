@@ -9,7 +9,7 @@
 <script src="./theme.js?v=theme-fade"></script>
 <link rel="stylesheet" href="./style.css?v=site-nav">
 <link rel="stylesheet" href="./health.css?v=goal-style">
-<script type="module" src="./health.js?v=live-data"></script>
+<script type="module" src="./health.js?v=device-pairing"></script>
 </head>
 <body><main class="health-page">
 <nav class="site-nav" aria-label="主导航">
@@ -18,6 +18,13 @@
 </nav>
 <header><div><small id="healthStatus" role="status">正在读取健康记录…</small><button class="btn secondary theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" hidden>
     夜间模式<span class="theme-switch" aria-hidden="true"></span>
-  </button></div></header><div id="dashboard"></div>
+  </button></div></header><details id="healthPairing" hidden>
+<summary>绑定 iPhone 快捷指令</summary>
+<p class="small">生成后，旧同步凭证会失效。请把新凭证填入 iPhone 快捷指令。</p>
+<button class="btn secondary" type="button" id="healthPair">生成同步凭证</button>
+<input id="healthToken" aria-label="同步凭证" type="text" readonly autocomplete="off" hidden>
+<p class="small" id="healthPairStatus" role="status"></p>
+</details>
+<div id="dashboard"></div>
 </main></body>
 </html>

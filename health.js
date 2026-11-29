@@ -80,8 +80,39 @@ let refreshedAt=0;
 async function start(){
  const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm');
  const client=createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_PUBLISHABLE_KEY);
+ const pairing=document.getElementById('healthPairing');
+ const pairButton=document.getElementById('healthPair');
+ const token=document.getElementById('healthToken');
+ const pairStatus=document.getElementById('healthPairStatus');
+ let accountId=null;
+ pairButton.addEventListener('click',async()=>{
+  const owner=accountId;
+  if(!owner)return;
+  pairButton.disabled=true;
+  token.hidden=true;
+  token.value='';
+  pairStatus.textContent='正在生成…';
+  try{
+   const {data,error}=await client.rpc('pair_health_sync');
+   if(accountId!==owner)return;
+   if(error||!/^([0-9a-f]{64})$/.test(data??''))throw Error();
+   token.value=data;
+   token.hidden=false;
+   pairStatus.textContent='请复制凭证到 iPhone 快捷指令。';
+  }catch{
+   if(accountId===owner)pairStatus.textContent='生成失败，请重试。';
+  }finally{pairButton.disabled=false;}
+ });
  async function refresh(session){
   const id=++refreshId;
+  const nextAccount=session?.user?.id??null;
+  if(nextAccount!==accountId){
+   accountId=nextAccount;
+   token.value='';
+   token.hidden=true;
+   pairStatus.textContent='';
+  }
+  pairing.hidden=!accountId;
   dashboard.replaceChildren();
   if(!session){
    status.replaceChildren('请先在 ');
