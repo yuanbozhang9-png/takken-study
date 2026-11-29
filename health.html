@@ -7,8 +7,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net; connect-src https://*.supabase.co; style-src 'self'; style-src-attr 'unsafe-inline'; base-uri 'none'; object-src 'none'">
 <title>HEALTH</title>
 <script src="./theme.js?v=theme-fade"></script>
-<link rel="stylesheet" href="./style.css?v=site-nav">
-<link rel="stylesheet" href="./health.css?v=last-saved-time">
+<link rel="stylesheet" href="./style.css?v=shared-status">
+<link rel="stylesheet" href="./health.css?v=goal-type">
 <script type="module" src="./health.js?v=last-saved-time"></script>
 </head>
 <body><main class="health-page">
@@ -16,7 +16,7 @@
   <a href="./">GOAL</a>
   <a href="./health.html" aria-current="page">HEALTH</a>
 </nav>
-<header><div><small id="healthStatus" role="status">正在读取健康记录…</small><button class="btn secondary theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" hidden>
+<header><div><p class="small" id="healthStatus" role="status">正在读取健康记录…</p><button class="btn secondary theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" hidden>
     夜间模式<span class="theme-switch" aria-hidden="true"></span>
   </button></div></header><details id="healthPairing" hidden>
 <summary>绑定 iPhone 快捷指令</summary>

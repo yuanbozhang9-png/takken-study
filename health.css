@@ -1,8 +1,8 @@
 .health-page{padding-bottom:24px}
 .health-page header,.health-page #dashboard{margin-inline:0}
 header,.section-title,.night,.summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
-header{margin-bottom:10px}.health-page h1,.health-page h2,.health-page p{margin:0}h1{font-size:22px;letter-spacing:.08em}h2{font-size:14px;color:var(--heading);font-weight:700}
-header small,.dates,.unit,.secondary{font-size:12px;color:var(--subtle)}
+header{margin-bottom:10px}.health-page h1,.health-page h2,.health-page p{margin:0}h1{font-size:22px;letter-spacing:.08em}
+.dates,.unit,.secondary{font-size:12px;color:var(--subtle)}
 header>div{display:flex;align-items:center;gap:10px}
 button{font:inherit;color:inherit;cursor:pointer}button:focus-visible,summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 [data-theme="dark"]{color-scheme:dark}
