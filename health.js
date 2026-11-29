@@ -1,43 +1,30 @@
-const dates=['11/23','11/24','11/25','11/26','11/27','11/28','11/29'];
-const sleep=[
- {parts:[36,249,93,17],times:['00:48','07:23']},
- {parts:[41,280,102,20],times:['00:36','07:59']},
- {parts:[31,227,82,16],times:['01:23','07:19']},
- {parts:[43,286,99,24],times:['00:25','07:57']},
- null,
- {parts:[42,255,97,19],times:['00:53','07:46']},
- {parts:[45,252,113,20],times:['00:45','07:55']}
-];
+import {CONFIG} from './config.js';
 const stages=[['深度','var(--health-deep)'],['核心','var(--health-core)'],['REM','var(--health-rem)'],['清醒','var(--health-awake)']];
 const groups=[
  ['日常活动',[
-  ['活动消耗热量','kcal','var(--health-chart-c)',[330,410,300,490,360,425,388]],
-  ['静息消耗热量','kcal','var(--health-chart-d)',[1371,1422,1330,1480,1428,1372,1440]],
-  ['站立时间','min','var(--health-chart-sage)',[113,125,99,149,120,130,126]],
-  ['锻炼时间','min','var(--health-chart-orange)',[19,39,10,54,25,35,29]],
-  ['步行距离','km','var(--health-chart-purple)',[3.4,5.1,2.9,6.2,4.1,5.0,4.8],1]
+  ['活动消耗热量','kcal','var(--health-chart-c)','active_kcal'],
+  ['静息消耗热量','kcal','var(--health-chart-d)','resting_kcal'],
+  ['站立时间','min','var(--health-chart-sage)','stand_minutes'],
+  ['锻炼时间','min','var(--health-chart-orange)','exercise_minutes'],
+  ['步行＋跑步距离','km','var(--health-chart-purple)','walking_running_km',1]
  ]],
  ['心脏健康',[
-  ['静息心率','bpm','var(--health-chart-d)',[66,64,70,59,62,67,62]],
-  ['睡眠心率','bpm','var(--health-chart-purple)',[59,57,61,53,51,57,55]],
-  ['全天平均心率','bpm','var(--health-chart-c)',[81,74,90,70,77,85,77]],
-  ['步行平均心率','bpm','var(--health-chart-orange)',[104,100,102,95,100,96,98]],
-  ['心率变异性 HRV','ms','var(--health-chart-sage)',[32,43,37,49,null,54,46]]
+  ['静息心率','bpm','var(--health-chart-d)','resting_bpm'],
+  ['睡眠心率','bpm','var(--health-chart-purple)','sleep_bpm'],
+  ['全天平均心率','bpm','var(--health-chart-c)','average_bpm'],
+  ['步行平均心率','bpm','var(--health-chart-orange)','walking_bpm'],
+  ['心率变异性 HRV','ms','var(--health-chart-sage)','hrv_ms']
  ]],
  ['身体机能',[
-  ['心肺适能 VO₂ max','mL/kg/min','var(--health-chart-c)',[41.2,null,null,41.9,null,null,42.6],1],
-  ['有氧恢复心率','bpm','var(--health-chart-purple)',[23,null,24,null,null,null,28]],
-  ['夜间呼吸频率','次/min','var(--health-chart-orange)',[15.4,14.5,15.8,15.0,null,15.6,15.2],1]
+  ['心肺适能 VO₂ max','mL/kg/min','var(--health-chart-c)','vo2_max',1],
+  ['有氧恢复心率','bpm','var(--health-chart-purple)','recovery_bpm'],
+  ['夜间呼吸频率','次/min','var(--health-chart-orange)','sleep_breaths_per_min',1]
  ]]
 ];
-const duration=n=>n>=60?Math.floor(n/60)+' 小时 '+n%60+' 分':n+' 分';
-const asleep=night=>night.parts.slice(0,3).reduce((a,b)=>a+b,0);
+const duration=value=>{if(value===null)return "—";const n=Math.round(value);return n>=60?Math.floor(n/60)+' 小时 '+n%60+' 分':n+' 分';};
+const asleep=night=>night.minutes;
 const total=night=>night.parts.reduce((a,b)=>a+b,0);
-const bar=(night,width=100)=>'<div class="bar" style="width:'+width+'%" role="img" aria-label="'+night.parts.map((v,i)=>stages[i][0]+' '+duration(v)).join('，')+'">'+night.parts.map((v,i)=>'<span style="--minutes:'+v+';--stage:'+stages[i][1]+'"></span>').join('')+'</div>';
-const recent=sleep.at(-1);
-const nights=sleep.filter(Boolean);
-const maxNight=Math.max(...nights.map(total));
-const sleepCard='<section><div class="section-title"><h2>睡眠管理</h2><span class="secondary">'+dates.at(-1)+'</span></div><div class="sleep"><div class="summary"><strong>'+duration(asleep(recent))+'</strong><div class="times">入睡 '+recent.times[0]+'<br>醒来 '+recent.times[1]+'</div></div>'+bar(recent)+'<div class="legend">'+stages.map(([name,color],i)=>'<div><i class="dot" style="--stage:'+color+'"></i>'+name+'<b>'+duration(recent.parts[i])+'</b></div>').join('')+'</div><details><summary>近 7 天睡眠记录</summary><p class="secondary">平均睡眠 '+duration(Math.round(nights.reduce((a,n)=>a+asleep(n),0)/nights.length))+'</p>'+sleep.map((night,i)=>'<div class="night"><span>'+dates[i]+'</span>'+(night?bar(night,100*total(night)/maxNight)+'<strong>'+Math.floor(asleep(night)/60)+'h '+asleep(night)%60+'m</strong>':'<span></span><span></span>')+'</div>').join('')+'</details></div></section>';
+const bar=(night,width=100)=>'<div class="bar" style="width:'+width+'%" role="img" aria-label="'+night.parts.map((v,i)=>stages[i][0]+' '+duration(v)).join('，')+'">'+night.parts.map((v,i)=>'<span style="--minutes:'+(v??0)+';--stage:'+stages[i][1]+'"></span>').join('')+'</div>';
 function spark(data,color){
  const present=data.filter(Number.isFinite);
  const min=Math.min(...present), max=Math.max(...present);
@@ -48,9 +35,77 @@ function spark(data,color){
  return '<svg class="chart" viewBox="0 0 210 30" preserveAspectRatio="none" aria-hidden="true">'+data.map((_,i)=>'<path d="M'+(i*30+15)+' 1v28" stroke="var(--rule)" stroke-width=".7" vector-effect="non-scaling-stroke"/>').join('')+'<path d="'+path+'" stroke="'+color+'" stroke-width="1.45" vector-effect="non-scaling-stroke" fill="none"/>'+data.map((v,i)=>{if(v===null)return '';const [x,y]=point(i,v);return '<circle cx="'+x+'" cy="'+y+'" r="'+(i===last?2.8:1.35)+'" fill="'+color+'"/>';}).join('')+'</svg>';
 }
 const nums=(x,dec)=>Number.isFinite(x)?x.toFixed(dec):'';
-function metric([name,unit,color,data,dec=0],id){
+function metric([name,unit,color,data,dec=0],id,dates){
  const latest=data.findLast(Number.isFinite);
- return '<button class="metric metric-grid" aria-expanded="false" aria-controls="'+id+'"><span class="label">'+name+'</span>'+spark(data,color)+'<span class="latest"><strong>'+nums(latest,dec)+'</strong><span class="unit">'+unit+'</span></span></button><div class="values metric-grid" id="'+id+'" hidden><span class="secondary">7 天明细</span><div class="slots">'+dates.map(d=>'<small>'+d.split('/')[1]+'</small>').join('')+data.map(v=>'<span>'+nums(v,dec)+'</span>').join('')+'</div><span class="secondary right">'+unit+'</span></div>';
+ return '<button class="metric metric-grid" aria-expanded="false" aria-controls="'+id+'"><span class="label">'+name+'</span>'+spark(data,color)+'<span class="latest"><strong>'+(nums(latest,dec)||'—')+'</strong><span class="unit">'+unit+'</span></span></button><div class="values metric-grid" id="'+id+'" hidden><span class="secondary">7 天明细</span><div class="slots">'+dates.map(d=>'<small>'+d.split('/')[1]+'</small>').join('')+data.map(v=>'<span>'+nums(v,dec)+'</span>').join('')+'</div><span class="secondary right">'+unit+'</span></div>';
 }
-document.getElementById('dashboard').innerHTML=sleepCard+groups.map(([name,rows],g)=>'<section><div class="section-title"><h2>'+name+'</h2></div><div class="dates metric-grid"><span>11 月</span><div class="slots">'+dates.map(d=>'<span>'+d.split('/')[1]+'</span>').join('')+'</div><span class="right">最新</span></div>'+rows.map((r,i)=>metric(r,'values-'+g+'-'+i)).join('')+'</section>').join('');
-document.querySelectorAll('.metric').forEach(button=>button.addEventListener('click',()=>{const detail=document.getElementById(button.getAttribute('aria-controls')); detail.hidden=!detail.hidden;button.setAttribute('aria-expanded',String(!detail.hidden));}));
+const status = document.getElementById('healthStatus');
+const dashboard = document.getElementById('dashboard');
+const dayFormat = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
+const clock = new Intl.DateTimeFormat('ja-JP', {timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const finite = value => Number.isFinite(value) ? value : null;
+function localDay(){
+ const parts = Object.fromEntries(dayFormat.formatToParts().map(({type,value})=>[type,value]));
+ return new Date(Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day)));
+}
+function draw(days, records){
+ const labels = days.map(day=>day.slice(5).replace('-','/'));
+ const byDay = new Map(records.map(row=>[row.day,row]));
+ const rows = days.map(day=>byDay.get(day));
+ const sleep = rows.map(row=>row && Number.isFinite(row.sleep_minutes) ? {
+   minutes: row.sleep_minutes, parts: [row.deep_minutes,row.core_minutes,row.rem_minutes,row.awake_minutes].map(finite),
+   times: [row.sleep_start,row.sleep_end].map(time=>time && Number.isFinite(Date.parse(time)) ? clock.format(new Date(time)) : '—')
+ } : null);
+ const index = sleep.findLastIndex(Boolean);
+ const recent = sleep[index];
+ const nights = sleep.filter(Boolean);
+ const max = Math.max(1,...nights.map(total));
+ const average = nights.length ? duration(nights.reduce((sum,n)=>sum+asleep(n),0)/nights.length) : '—';
+ const summary = recent ? '<div class="summary"><strong>'+duration(asleep(recent))+'</strong><div class="times">入睡 '+recent.times[0]+'<br>醒来 '+recent.times[1]+'</div></div>' : '<p class="times">暂无睡眠记录</p>';
+ const legend = stages.map(([name,color],i)=>'<div><i class="dot" style="--stage:'+color+'"></i>'+name+'<b>'+duration(recent?.parts[i]??null)+'</b></div>').join('');
+ dashboard.innerHTML='<section><div class="section-title"><h2>睡眠管理</h2><span class="secondary">'+(labels[index]??'')+'</span></div><div class="sleep">'+summary+(recent?bar(recent):'')+'<div class="legend">'+legend+'</div><details><summary>近 7 天睡眠记录</summary><p class="secondary">平均睡眠 '+average+'</p>'+sleep.map((night,i)=>'<div class="night"><span>'+labels[i]+'</span>'+(night?bar(night,100*total(night)/max)+'<strong>'+duration(asleep(night))+'</strong>':'<span></span><span></span>')+'</div>').join('')+'</details></div></section>'+
+ groups.map(([name,metrics],g)=>'<section><div class="section-title"><h2>'+name+'</h2></div><div class="dates metric-grid"><span>近 7 天</span><div class="slots">'+labels.map(d=>'<span>'+d+'</span>').join('')+'</div><span class="right">最新</span></div>'+metrics.map(([label,unit,color,field,dec],i)=>metric([label,unit,color,rows.map(row=>finite(row?.[field])),dec],'values-'+g+'-'+i,labels)).join('')+'</section>').join('');
+}
+dashboard.addEventListener('click',event=>{
+ const button=event.target.closest('.metric');
+ if(!button)return;
+ const detail=document.getElementById(button.getAttribute('aria-controls'));
+ detail.hidden=!detail.hidden;
+ button.setAttribute('aria-expanded',String(!detail.hidden));
+});
+const today=localDay();
+const days=Array.from({length:7},(_,i)=>new Date(today.getTime()+(i-6)*86400000).toISOString().slice(0,10));
+let refreshId=0;
+let refreshedAt=0;
+async function start(){
+ const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm');
+ const client=createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_PUBLISHABLE_KEY);
+ async function refresh(session){
+  const id=++refreshId;
+  dashboard.replaceChildren();
+  if(!session){
+   status.replaceChildren('请先在 ');
+   const link=document.createElement('a');
+   link.href='./#studyAccount';
+   link.textContent='GOAL 登录';
+   status.append(link);
+   return;
+  }
+  status.textContent='正在读取健康记录…';
+  const {data,error}=await client.from('health_daily').select('*').gte('day',days[0]).lte('day',days[6]).order('day');
+  if(id!==refreshId)return;
+  if(error){status.textContent='健康记录读取失败，请刷新页面重试';return;}
+  refreshedAt=Date.now();
+  status.textContent=data.length?'Apple 健康 · 日本时间':'等候 iPhone 上传健康数据';
+  draw(days,data);
+ }
+ client.auth.onAuthStateChange((event,session)=>{
+  if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>refresh(session),0);
+ });
+ document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden||Date.now()-refreshedAt<30000)return;
+  const {data}=await client.auth.getSession();
+  await refresh(data.session);
+ });
+}
+start().catch(()=>{status.textContent='健康记录连接失败，请刷新页面重试';});
