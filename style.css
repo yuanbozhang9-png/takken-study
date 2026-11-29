@@ -210,3 +210,26 @@
 
 #heat .cell,.sw.checkin-empty{background:var(--checkin-empty)}
 #heat .cell.checked,.sw.checkin-done{background:var(--checkin-done)}
+
+.site-nav {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 14px;
+}
+.site-nav a {
+  padding: 8px 2px 9px;
+  border-bottom: 2px solid transparent;
+  color: var(--heading);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-decoration: none;
+}
+.site-nav a:hover,
+.site-nav a[aria-current="page"] {
+  color: var(--text);
+}
+.site-nav a[aria-current="page"] {
+  border-bottom-color: var(--focus);
+}
