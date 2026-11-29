@@ -23,3 +23,68 @@ summary{cursor:pointer;font-size:12px;padding:7px 0;border-top:1px solid var(--r
 [hidden]{display:none!important}
 @media(max-width:540px){main.health-page{padding-inline:12px}}
 @media(max-width:360px){main.health-page{padding-inline:8px}.metric-grid{gap:5px;padding-inline:8px}.legend b{font-size:12px}}
+
+@media (min-width: 840px) {
+  main.health-page {
+    max-width: 1280px;
+    padding-inline: 24px;
+  }
+
+  .health-page header,
+  .health-page #dashboard {
+    max-width: none;
+  }
+
+  .health-page #dashboard {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 14px;
+  }
+
+  #dashboard > section {
+    margin: 0;
+  }
+
+  .section-title,
+  .metric-grid {
+    padding-inline: 12px;
+  }
+
+  .metric {
+    min-height: 48px;
+  }
+}
+
+@media (min-width: 1180px) {
+  .health-page #dashboard {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  #dashboard > section:first-child,
+  .sleep > details {
+    grid-column: 1 / -1;
+  }
+
+  .sleep {
+    display: grid;
+    grid-template-columns: minmax(245px, 1fr) minmax(0, 2fr);
+    align-items: center;
+    gap: 6px 28px;
+    padding: 12px 14px 0;
+  }
+
+  .sleep > .summary {
+    grid-row: span 2;
+  }
+
+  .sleep > .bar {
+    margin-top: 0;
+    align-self: end;
+  }
+
+  .sleep > .legend {
+    margin: 0;
+    align-self: start;
+  }
+}
