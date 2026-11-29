@@ -56,6 +56,9 @@ const status = document.getElementById('healthStatus');
 const dashboard = document.getElementById('dashboard');
 const dayFormat = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
 const clock = new Intl.DateTimeFormat('ja-JP', {timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const updateClock = new Intl.DateTimeFormat('ja-JP', {
+ timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+});
 const finite = value => Number.isFinite(value) ? value : null;
 function recentDays(){
  const parts=Object.fromEntries(dayFormat.formatToParts(new Date()).map(({type,value})=>[type,value]));
@@ -137,11 +140,23 @@ async function start(){
   }
   status.textContent='正在读取健康记录…';
   const days=recentDays();
-  const {data,error}=await client.from('health_daily').select('*').gte('day',days[0]).lte('day',days[6]).order('day');
+  const [{data,error},{data:latest}]=await Promise.all([
+   client.from('health_daily').select('*').gte('day',days[0]).lte('day',days[6]).order('day'),
+   client.from('health_daily').select('updated_at').not('updated_at','is',null)
+    .order('updated_at',{ascending:false}).limit(1)
+  ]);
   if(id!==refreshId)return;
   if(error){status.textContent='健康记录读取失败，请刷新页面重试';return;}
   refreshedAt=Date.now();
-  status.textContent=data.length?'Apple 健康 · 日本时间':'等候 iPhone 上传健康数据';
+  const updated=new Date(latest?.[0]?.updated_at??NaN);
+  if(Number.isFinite(updated.getTime())){
+   const time=document.createElement('time');
+   time.dateTime=updated.toISOString();
+   time.textContent=updateClock.format(updated);
+   status.replaceChildren('Apple 健康 · 最后更新时间 ',time);
+  }else{
+   status.textContent=data.length?'Apple 健康 · 最后更新时间 —':'等候 iPhone 上传健康数据';
+  }
   draw(days,data);
  }
  client.auth.onAuthStateChange((event,session)=>{

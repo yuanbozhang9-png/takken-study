@@ -79,6 +79,10 @@ summary{cursor:pointer;font-size:12px;padding:7px 0;border-top:1px solid var(--r
   --health-awake: #F2CDAE;
 }
 .health-page header {justify-content:flex-end;margin-bottom:4px}
+.health-page header>div {min-width:0;justify-content:flex-end}
+.health-page #healthStatus {text-align:right}
+.health-page #healthStatus time {display:inline-block;white-space:nowrap;font-variant-numeric:tabular-nums}
+.health-page #themeToggle {flex-shrink:0}
 .health-page .section-title {padding-block:11px 8px}
 .health-page .section-title h2 {font-size:19px;letter-spacing:.01em}
 
