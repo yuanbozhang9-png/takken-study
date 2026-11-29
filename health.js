@@ -3,7 +3,6 @@ const stages=[['深度','var(--health-deep)'],['核心','var(--health-core)'],['
 const groups=[
  ['日常活动',[
   ['活动消耗热量','kcal','var(--health-chart-c)','active_kcal'],
-  ['静息消耗热量','kcal','var(--health-chart-d)','resting_kcal'],
   ['站立时间','min','var(--health-chart-sage)','stand_minutes'],
   ['锻炼时间','min','var(--health-chart-orange)','exercise_minutes'],
   ['步行＋跑步距离','km','var(--health-chart-purple)','walking_running_km',1]
@@ -35,21 +34,37 @@ function spark(data,color){
  return '<svg class="chart" viewBox="0 0 210 30" preserveAspectRatio="none" aria-hidden="true">'+data.map((_,i)=>'<path d="M'+(i*30+15)+' 1v28" stroke="var(--rule)" stroke-width=".7" vector-effect="non-scaling-stroke"/>').join('')+'<path d="'+path+'" stroke="'+color+'" stroke-width="1.45" vector-effect="non-scaling-stroke" fill="none"/>'+data.map((v,i)=>{if(v===null)return '';const [x,y]=point(i,v);return '<circle cx="'+x+'" cy="'+y+'" r="'+(i===last?2.8:1.35)+'" fill="'+color+'"/>';}).join('')+'</svg>';
 }
 const nums=(x,dec)=>Number.isFinite(x)?x.toFixed(dec):'';
-function metric([name,unit,color,data,dec=0],id,dates){
+function metric([name,unit,color,data,dec=0],id,dateSlots){
  const latest=data.findLast(Number.isFinite);
- return '<button class="metric metric-grid" aria-expanded="false" aria-controls="'+id+'"><span class="label">'+name+'</span>'+spark(data,color)+'<span class="latest"><strong>'+(nums(latest,dec)||'—')+'</strong><span class="unit">'+unit+'</span></span></button><div class="values metric-grid" id="'+id+'" hidden><span class="secondary">7 天明细</span><div class="slots">'+dates.map(d=>'<small>'+d.split('/')[1]+'</small>').join('')+data.map(v=>'<span>'+nums(v,dec)+'</span>').join('')+'</div><span class="secondary right">'+unit+'</span></div>';
+ return '<button class="metric metric-grid" aria-expanded="false" aria-controls="'+id+'"><span class="label">'+name+'</span>'+spark(data,color)+'<span class="latest"><strong>'+(nums(latest,dec)||'—')+'</strong><span class="unit">'+unit+'</span></span></button><div class="values metric-grid" id="'+id+'" hidden><span class="secondary">7 天明细</span><div class="slots">'+dateSlots+data.map(v=>'<span>'+nums(v,dec)+'</span>').join('')+'</div><span class="secondary right">'+unit+'</span></div>';
+}
+function weekDateSlots(days){
+ return days.map((date,i)=>{
+  const month=Number(date.slice(5,7));
+  const day=Number(date.slice(8));
+  const monthClass=i===0||day===1?'date-month month-start':'date-month';
+  return `<time datetime="${date}" aria-label="${month}月${day}日"><span class="${monthClass}">${month}<span class="date-divider">/</span></span>${day}</time>`;
+ }).join('');
+}
+function dailyEnergy(today){
+ const energy=[['今日活动消耗',today?.active_kcal],['今日静息消耗',today?.resting_kcal]];
+ return '<dl class="daily-energy" aria-label="今日热量消耗">'+energy.map(([label,value])=>
+  `<div><dt>${label}</dt><dd><strong>${nums(value,0)||'—'}</strong><span>kcal</span></dd></div>`
+ ).join('')+'</dl>';
 }
 const status = document.getElementById('healthStatus');
 const dashboard = document.getElementById('dashboard');
 const dayFormat = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
 const clock = new Intl.DateTimeFormat('ja-JP', {timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const finite = value => Number.isFinite(value) ? value : null;
-function localDay(){
- const parts = Object.fromEntries(dayFormat.formatToParts().map(({type,value})=>[type,value]));
- return new Date(Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day)));
+function recentDays(){
+ const parts=Object.fromEntries(dayFormat.formatToParts(new Date()).map(({type,value})=>[type,value]));
+ const today=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day));
+ return Array.from({length:7},(_,i)=>new Date(today+(i-6)*86400000).toISOString().slice(0,10));
 }
 function draw(days, records){
  const labels = days.map(day=>day.slice(5).replace('-','/'));
+ const dateSlots = weekDateSlots(days);
  const byDay = new Map(records.map(row=>[row.day,row]));
  const rows = days.map(day=>byDay.get(day));
  const sleep = rows.map(row=>row && Number.isFinite(row.sleep_minutes) ? {
@@ -63,8 +78,8 @@ function draw(days, records){
  const average = nights.length ? duration(nights.reduce((sum,n)=>sum+asleep(n),0)/nights.length) : '—';
  const summary = recent ? '<div class="summary"><strong>'+duration(asleep(recent))+'</strong><div class="times">入睡 '+recent.times[0]+'<br>醒来 '+recent.times[1]+'</div></div>' : '<p class="times">暂无睡眠记录</p>';
  const legend = stages.map(([name,color],i)=>'<div><i class="dot" style="--stage:'+color+'"></i>'+name+'<b>'+duration(recent?.parts[i]??null)+'</b></div>').join('');
- dashboard.innerHTML='<section><div class="section-title"><h2>睡眠管理</h2><span class="secondary">'+(labels[index]??'')+'</span></div><div class="sleep">'+summary+(recent?bar(recent):'')+'<div class="legend">'+legend+'</div><details><summary>近 7 天睡眠记录</summary><p class="secondary">平均睡眠 '+average+'</p>'+sleep.map((night,i)=>'<div class="night"><span>'+labels[i]+'</span>'+(night?bar(night,100*total(night)/max)+'<strong>'+duration(asleep(night))+'</strong>':'<span></span><span></span>')+'</div>').join('')+'</details></div></section>'+
- groups.map(([name,metrics],g)=>'<section><div class="section-title"><h2>'+name+'</h2></div><div class="dates metric-grid"><span>近 7 天</span><div class="slots">'+labels.map(d=>'<span>'+d+'</span>').join('')+'</div><span class="right">最新</span></div>'+metrics.map(([label,unit,color,field,dec],i)=>metric([label,unit,color,rows.map(row=>finite(row?.[field])),dec],'values-'+g+'-'+i,labels)).join('')+'</section>').join('');
+ dashboard.innerHTML=dailyEnergy(rows.at(-1))+'<section><div class="section-title"><h2>睡眠管理</h2><span class="secondary">'+(labels[index]??'')+'</span></div><div class="sleep">'+summary+(recent?bar(recent):'')+'<div class="legend">'+legend+'</div><details><summary>近 7 天睡眠记录</summary><p class="secondary">平均睡眠 '+average+'</p>'+sleep.map((night,i)=>'<div class="night"><span>'+labels[i]+'</span>'+(night?bar(night,100*total(night)/max)+'<strong>'+duration(asleep(night))+'</strong>':'<span></span><span></span>')+'</div>').join('')+'</details></div></section>'+
+ groups.map(([name,metrics],g)=>'<section><div class="section-title"><h2>'+name+'</h2></div><div class="dates metric-grid"><span>近 7 天</span><div class="slots">'+dateSlots+'</div><span class="right">最新</span></div>'+metrics.map(([label,unit,color,field,dec],i)=>metric([label,unit,color,rows.map(row=>finite(row?.[field])),dec],'values-'+g+'-'+i,dateSlots)).join('')+'</section>').join('');
 }
 dashboard.addEventListener('click',event=>{
  const button=event.target.closest('.metric');
@@ -73,8 +88,6 @@ dashboard.addEventListener('click',event=>{
  detail.hidden=!detail.hidden;
  button.setAttribute('aria-expanded',String(!detail.hidden));
 });
-const today=localDay();
-const days=Array.from({length:7},(_,i)=>new Date(today.getTime()+(i-6)*86400000).toISOString().slice(0,10));
 let refreshId=0;
 let refreshedAt=0;
 async function start(){
@@ -123,6 +136,7 @@ async function start(){
    return;
   }
   status.textContent='正在读取健康记录…';
+  const days=recentDays();
   const {data,error}=await client.from('health_daily').select('*').gte('day',days[0]).lte('day',days[6]).order('day');
   if(id!==refreshId)return;
   if(error){status.textContent='健康记录读取失败，请刷新页面重试';return;}

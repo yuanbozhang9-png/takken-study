@@ -18,7 +18,38 @@ summary{cursor:pointer;font-size:12px;padding:7px 0;border-top:1px solid var(--r
 .dates{min-height:23px;color:var(--muted)}.slots{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;font-variant-numeric:tabular-nums}.right{text-align:right}
 .metric{width:100%;min-height:44px;text-align:left;border:0;border-top:1px solid var(--rule);background:var(--surface)}.metric:hover,.metric[aria-expanded="true"]{background:var(--source-note-bg)}
 .label{font-size:13px;font-weight:600;line-height:1.15}.latest{text-align:right;line-height:1.05;font-variant-numeric:tabular-nums}.latest strong{font-size:15px}.unit{display:block;margin-top:2px}
-.chart{display:block;width:100%;height:29px;overflow:visible}.values{padding:4px 0 7px;color:var(--text);font-size:12px;background:var(--source-note-bg)}.values .slots{row-gap:2px}.values small{font-size:10px;color:var(--muted)}
+.chart{display:block;width:100%;height:29px;overflow:visible}.values{padding-block:4px 7px;color:var(--text);font-size:12px;background:var(--source-note-bg)}.values .slots{row-gap:2px}.values time{font-size:11px;color:var(--muted)}
+.slots time{line-height:1.15;white-space:nowrap}
+.values .slots>span{overflow-wrap:anywhere;padding-inline:1px}
+.daily-energy{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  margin:8px 0 0;
+  padding-block:9px;
+  border-block:1px solid var(--rule);
+  font-variant-numeric:tabular-nums;
+}
+.daily-energy>div{padding-inline:10px}
+.daily-energy>div+div{border-inline-start:1px solid var(--rule)}
+.daily-energy dt{color:var(--heading);font-size:13px;font-weight:600}
+.daily-energy dd{margin:3px 0 0;line-height:1.15}
+.daily-energy dd strong{font-size:24px;letter-spacing:-.025em}
+.daily-energy dd span{margin-inline-start:5px;color:var(--subtle);font-size:12px}
+@media(max-width:560px){
+  .metric-grid{
+    grid-template-columns:minmax(64px,1fr) minmax(0,2.5fr) minmax(52px,.7fr);
+    column-gap:6px;
+    padding-inline:8px;
+  }
+  .label,.unit{overflow-wrap:anywhere}
+  .dates{min-height:34px}
+  .date-month{display:block;visibility:hidden;font-size:10px}
+  .month-start{visibility:visible}
+  .month-start::after{content:"月"}
+  .date-divider{display:none}
+  .values .slots{grid-column:1/-1;grid-row:2}
+  .values .right{grid-column:3;grid-row:1}
+}
 [hidden]{display:none!important}
 /* Use the GOAL section treatment on the existing HEALTH layout. */
 .health-page #dashboard > section {
