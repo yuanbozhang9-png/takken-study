@@ -8,14 +8,16 @@
 <title>HEALTH</title>
 <script src="./theme.js?v=theme-fade"></script>
 <link rel="stylesheet" href="./style.css?v=site-nav">
-<link rel="stylesheet" href="./health.css?v=desktop-grid">
-<script defer src="./health.js"></script>
+<link rel="stylesheet" href="./health.css?v=goal-style">
+<script defer src="./health.js?v=chart-colors"></script>
 </head>
 <body><main class="health-page">
 <nav class="site-nav" aria-label="主导航">
   <a href="./">GOAL</a>
   <a href="./health.html" aria-current="page">HEALTH</a>
 </nav>
-<header><h1>HEALTH</h1><div><small>模拟数据</small><button id="themeToggle" type="button" role="switch" aria-label="夜间模式" aria-checked="false" hidden>☾</button></div></header><div id="dashboard"></div>
+<header><div><small>模拟数据</small><button class="btn secondary theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" hidden>
+    夜间模式<span class="theme-switch" aria-hidden="true"></span>
+  </button></div></header><div id="dashboard"></div>
 </main></body>
 </html>
