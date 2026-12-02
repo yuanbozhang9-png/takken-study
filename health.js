@@ -33,8 +33,8 @@ function spark(data,color){
  const present=data.filter(Number.isFinite);
  const min=Math.min(...present), max=Math.max(...present);
  const point=(i,v)=>[i*30+15, max===min?15:25-20*(v-min)/(max-min)];
- let path='', contiguous=false;
- data.forEach((v,i)=>{if(v===null){contiguous=false;return;}path+=(contiguous?'L':'M')+point(i,v).join(' ');contiguous=true;});
+ let path='';
+ data.forEach((v,i)=>{if(v===null)return;path+=(path?'L':'M')+point(i,v).join(' ');});
  const last=data.findLastIndex(Number.isFinite);
  return '<svg class="chart" viewBox="0 0 210 30" preserveAspectRatio="none" aria-hidden="true">'+data.map((_,i)=>'<path d="M'+(i*30+15)+' 1v28" stroke="var(--rule)" stroke-width=".7" vector-effect="non-scaling-stroke"/>').join('')+'<path d="'+path+'" stroke="'+color+'" stroke-width="1.45" vector-effect="non-scaling-stroke" fill="none"/>'+data.map((v,i)=>{if(v===null)return '';const [x,y]=point(i,v);return '<circle cx="'+x+'" cy="'+y+'" r="'+(i===last?2.8:1.35)+'" fill="'+color+'"/>';}).join('')+'</svg>';
 }
@@ -70,11 +70,10 @@ function activityChart(days,values,color,dec){
  const y=value=>95-90*(value-low)/(high-low);
  const ticks=[high,(high+low)/2,low];
  const last=values.findLastIndex(Number.isFinite);
- let path='', contiguous=false;
+ let path='';
  const points=values.map((value,i)=>{
-  if(value===null){contiguous=false;return '';}
-  path+=(contiguous?' L ':' M ')+x(i)+' '+y(value);
-  contiguous=true;
+  if(value===null)return '';
+  path+=(path?' L ':'M ')+x(i)+' '+y(value);
   return `<i class="${i===last?'activity-point activity-latest-point':'activity-point'}" style="--x:${x(i)}%;--y:${y(value)}%"></i>`;
  }).join('');
  const guides=ticks.map(value=>`<path d="M0 ${y(value)}H100" stroke="var(--rule)" vector-effect="non-scaling-stroke"/>`).join('');
