@@ -187,9 +187,6 @@ dashboard.addEventListener('click',event=>{
  detail.hidden=!detail.hidden;
  button.setAttribute('aria-expanded',String(!detail.hidden));
 });
-let refreshId=0;
-let refreshedAt=0;
-let refreshedDay;
 async function loadEnergy(client,days,records){
  return Promise.all(energyFields.map(async ([,field])=>{
   const recent=records.findLast(row=>Number.isFinite(row[field]));
@@ -207,6 +204,12 @@ async function start(){
  const token=document.getElementById('healthToken');
  const pairStatus=document.getElementById('healthPairStatus');
  let accountId=null;
+ let refreshId=0;
+ let refreshedDay;
+ let displayedUpdate=null;
+ let checking=false;
+ const latestUpdate=()=>client.from('health_daily').select('updated_at').not('updated_at','is',null)
+  .order('updated_at',{ascending:false}).limit(1);
  pairButton.addEventListener('click',async()=>{
   const owner=accountId;
   if(!owner)return;
@@ -225,17 +228,20 @@ async function start(){
    if(accountId===owner)pairStatus.textContent='生成失败，请重试。';
   }finally{pairButton.disabled=false;}
  });
- async function refresh(session){
+ async function refresh(session,checkedUpdate){
   const id=++refreshId;
   const nextAccount=session?.user?.id??null;
+  const background=checkedUpdate!==undefined&&nextAccount===accountId;
   if(nextAccount!==accountId){
    accountId=nextAccount;
+   refreshedDay=undefined;
+   displayedUpdate=null;
    token.value='';
    token.hidden=true;
    pairStatus.textContent='';
   }
   pairing.hidden=!accountId;
-  dashboard.replaceChildren();
+  if(!background)dashboard.replaceChildren();
   if(!session){
    status.replaceChildren('请先在 ');
    const link=document.createElement('a');
@@ -244,21 +250,23 @@ async function start(){
    status.append(link);
    return;
   }
-  status.textContent='正在读取健康记录…';
+  if(!background)status.textContent='正在读取健康记录…';
   const days=recentDays(activityPeriods[0]);
   const today=days.at(-1);
   const [{data,error},{data:latest}]=await Promise.all([
    client.from('health_daily').select('*').gte('day',days[0]).lte('day',today).order('day'),
-   client.from('health_daily').select('updated_at').not('updated_at','is',null)
-    .order('updated_at',{ascending:false}).limit(1)
+   checkedUpdate??latestUpdate()
   ]);
   if(id!==refreshId)return;
-  if(error){status.textContent='健康记录读取失败，请刷新页面重试';return;}
+  if(error){
+   if(!background)status.textContent='健康记录读取失败，请刷新页面重试';
+   return;
+  }
   const energy=await loadEnergy(client,days,data);
   if(id!==refreshId)return;
-  refreshedAt=Date.now();
   refreshedDay=today;
-  const updated=new Date(latest?.[0]?.updated_at??NaN);
+  displayedUpdate=latest?.[0]?.updated_at??null;
+  const updated=new Date(displayedUpdate??NaN);
   if(Number.isFinite(updated.getTime())){
    const time=document.createElement('time');
    time.dateTime=updated.toISOString();
@@ -272,10 +280,27 @@ async function start(){
  client.auth.onAuthStateChange((event,session)=>{
   if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>refresh(session),0);
  });
- document.addEventListener('visibilitychange',async()=>{
-  if(document.hidden||(Date.now()-refreshedAt<30000&&recentDays(1)[0]===refreshedDay))return;
-  const {data}=await client.auth.getSession();
-  await refresh(data.session);
- });
+ async function checkForUpdates(){
+  if(document.hidden||!accountId||checking)return;
+  checking=true;
+  const id=refreshId;
+  try{
+   const {data}=await client.auth.getSession();
+   const session=data?.session;
+   if(id!==refreshId||session?.user?.id!==accountId||document.hidden)return;
+   const latest=await latestUpdate();
+   if(id!==refreshId||latest.error||document.hidden)return;
+   const timestamp=latest.data?.[0]?.updated_at??null;
+   if(timestamp===displayedUpdate&&recentDays(1)[0]===refreshedDay)return;
+   await refresh(session,latest);
+  }catch{
+   // The next visible check can retry a transient network failure.
+  }finally{
+   checking=false;
+  }
+ }
+ document.addEventListener('visibilitychange',checkForUpdates);
+ window.addEventListener('focus',checkForUpdates);
+ setInterval(checkForUpdates,30000);
 }
 start().catch(()=>{status.textContent='健康记录连接失败，请刷新页面重试';});
