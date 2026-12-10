@@ -1,0 +1,312 @@
+import {games, levels, quickPlan} from './brain-games.js';
+
+const byId = id => document.getElementById(id);
+const formatClock = seconds => [Math.floor(seconds / 60), seconds % 60]
+  .map(part => String(part).padStart(2, '0')).join(':');
+
+let run = null;
+let timer;
+let lastConfig;
+let launchButton;
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function showScreen(id) {
+  for (const screen of ['home', 'play', 'results']) byId(screen).hidden = screen !== id;
+  window.scrollTo(0, 0);
+}
+
+function buildMenu() {
+  for (const {game, seconds} of quickPlan) {
+    const item = element('li');
+    item.append(element('span', games[game].name), element('span', formatClock(seconds), 'plan-time'));
+    byId('quickPlan').append(item);
+  }
+  for (const [id, game] of Object.entries(games)) {
+    const item = element('li');
+    const description = element('div');
+    description.append(element('h3', game.name), element('p', game.description));
+    const button = element('button', '开始', 'btn secondary');
+    button.type = 'button';
+    button.setAttribute('aria-label', `开始${game.name}`);
+    button.addEventListener('click', () => {
+      launchButton = button;
+      startRun([{game: id, seconds: Number(byId('duration').value)}], Number(byId('level').value));
+    });
+    item.append(description, button);
+    byId('gameList').append(item);
+
+    const area = element('div');
+    const source = element('a', '研究');
+    source.href = `https://pubmed.ncbi.nlm.nih.gov/${game.paper}/`;
+    source.target = '_blank';
+    source.rel = 'noopener noreferrer';
+    source.setAttribute('aria-label', `${game.name}的脑成像研究`);
+    const regions = element('dd', game.regions);
+    regions.append(' ', source);
+    area.append(element('dt', game.name), regions);
+    byId('areaList').append(area);
+  }
+}
+
+function startRun(plan, level) {
+  clearInterval(timer);
+  lastConfig = {plan, level};
+  let total = 0;
+  const steps = plan.map(({game, seconds}) => {
+    total += seconds;
+    return {game, end: total, answered: 0, correct: 0, skipped: 0, words: 0, topics: 0};
+  });
+  run = {steps, level, total, index: -1, elapsed: 0, since: performance.now()};
+  byId('exercise').hidden = false;
+  byId('pauseNote').hidden = true;
+  byId('pause').textContent = '暂停';
+  byId('progress').max = total;
+  showScreen('play');
+  tick();
+  focusAnswer();
+  timer = setInterval(tick, 200);
+}
+
+function elapsed() {
+  return run.elapsed + (run.since === null ? 0 : (performance.now() - run.since) / 1000);
+}
+
+function tick() {
+  if (!run || run.since === null) return;
+  const used = elapsed();
+  if (used >= run.total) {
+    finish();
+    return;
+  }
+  const index = run.steps.findIndex(step => used < step.end);
+  const step = run.steps[index];
+  const mixed = run.steps.length > 1;
+  if (index !== run.index) {
+    const changingStage = run.index >= 0;
+    run.index = index;
+    step.started = true;
+    run.draw = games[step.game].questions(run.level);
+    run.nextTopicAt = used + 30;
+    byId('stageTitle').textContent = games[step.game].name;
+    byId('sessionMeta').textContent = mixed
+      ? `组合热身 · 第 ${index + 1}/${run.steps.length} 项 · ${levels[run.level]}`
+      : `自选练习 · ${levels[run.level]}`;
+    feedback('');
+    showQuestion();
+    if (changingStage) byId('stageTitle').focus({preventScroll: true});
+  } else if (step.game === 'words' && used >= run.nextTopicAt) {
+    run.nextTopicAt += 30 * (1 + Math.floor((used - run.nextTopicAt) / 30));
+    feedback('');
+    showQuestion();
+  }
+  byId('clock').textContent = formatClock(Math.ceil(run.total - used));
+  byId('progress').value = used;
+  const subClock = byId('stageClock');
+  subClock.hidden = !mixed && step.game !== 'words';
+  if (mixed) subClock.textContent = `本项 ${formatClock(Math.ceil(step.end - used))}`;
+  if (step.game === 'words') {
+    subClock.textContent = `本主题 ${formatClock(Math.ceil(Math.min(step.end, run.nextTopicAt) - used))}`;
+  }
+}
+
+// An input arriving at a timed transition belongs to the question originally on screen.
+function activeStep(expected = run?.question) {
+  if (!run || run.since === null) return null;
+  tick();
+  if (!run || run.question !== expected) return null;
+  return run.steps[run.index];
+}
+
+function showQuestion() {
+  const step = run.steps[run.index];
+  const question = run.draw();
+  run.question = question;
+  byId('cue').textContent = question.cue;
+  const prompt = byId('prompt');
+  prompt.textContent = question.prompt;
+  prompt.className = question.ink ? `ink-${question.ink}` : '';
+  prompt.lang = question.kind === 'words' ? 'ja' : 'zh-CN';
+  byId('exercise').dataset.kind = question.kind;
+  byId('numberForm').hidden = question.kind !== 'number';
+  byId('remember').hidden = question.kind !== 'remember';
+  byId('wordActions').hidden = question.kind !== 'words';
+  byId('numberAnswer').value = '';
+  const choices = byId('choices');
+  choices.replaceChildren();
+  choices.hidden = question.kind !== 'choice';
+  for (const [index, label] of (question.options || []).entries()) {
+    const button = element('button', label, 'btn secondary');
+    button.type = 'button';
+    const key = element('kbd', String(index + 1));
+    key.setAttribute('aria-hidden', 'true');
+    button.append(key);
+    button.addEventListener('click', () => answer(label, question));
+    choices.append(button);
+  }
+  byId('skip').hidden = question.kind === 'remember';
+  byId('skip').textContent = question.kind === 'words' ? '换个主题' : '跳过此题';
+  if (question.kind === 'words') {
+    step.topics++;
+    run.topicWords = 0;
+  }
+  updateTally();
+}
+
+function focusAnswer() {
+  const controls = {
+    number: byId('numberAnswer'), choice: byId('choices').firstElementChild,
+    remember: byId('remember'), words: byId('wordAdd')
+  };
+  controls[run.question.kind]?.focus({preventScroll: true});
+}
+
+function updateTally() {
+  const step = run.steps[run.index];
+  if (step.game === 'words') {
+    byId('wordUndo').disabled = run.topicWords === 0;
+    byId('tally').textContent = `本主题 ${run.topicWords} 词 · 合计 ${step.words} 词`;
+  } else {
+    byId('tally').textContent = `已答 ${step.answered} 题 · 正确 ${step.correct} 题`;
+  }
+}
+
+function feedback(message, tone = '') {
+  byId('feedback').textContent = message;
+  byId('feedback').dataset.tone = tone;
+}
+
+function answer(value, question = run?.question) {
+  const step = activeStep(question);
+  if (!step || question.answer === undefined) return;
+  const correct = value === question.answer;
+  step.answered++;
+  if (correct) step.correct++;
+  feedback(correct ? '上一题答对了。' : `上一题的答案是「${question.answer}」。`, correct ? 'ok' : 'error');
+  showQuestion();
+  focusAnswer();
+}
+
+function skip() {
+  const step = activeStep();
+  if (!step) return;
+  const question = run.question;
+  if (question.kind === 'words') {
+    run.nextTopicAt = elapsed() + 30;
+    feedback('');
+  } else if (question.answer !== undefined) {
+    step.skipped++;
+    feedback(`已跳过，上一题的答案是「${question.answer}」。`);
+  } else {
+    return;
+  }
+  showQuestion();
+  focusAnswer();
+}
+
+function countWord(delta) {
+  const step = activeStep();
+  if (step?.game !== 'words' || run.topicWords + delta < 0) return;
+  run.topicWords += delta;
+  step.words += delta;
+  updateTally();
+}
+
+function pauseRun() {
+  if (!run || run.since === null) return;
+  tick();
+  if (!run) return;
+  run.elapsed = elapsed();
+  run.since = null;
+  clearInterval(timer);
+  byId('exercise').hidden = true;
+  byId('pauseNote').hidden = false;
+  byId('pause').textContent = '继续';
+}
+
+function resumeRun() {
+  if (!run || run.since !== null) return;
+  run.since = performance.now();
+  byId('exercise').hidden = false;
+  byId('pauseNote').hidden = true;
+  byId('pause').textContent = '暂停';
+  tick();
+  if (run) {
+    focusAnswer();
+    timer = setInterval(tick, 200);
+  }
+}
+
+function finish() {
+  if (!run) return;
+  clearInterval(timer);
+  const used = Math.min(elapsed(), run.total);
+  const solo = run.steps.length === 1;
+  const words = run.steps[0].game === 'words';
+  byId('resultTitle').textContent = used >= run.total ? '训练完成' : '本次练习已结束';
+  byId('resultMeta').textContent = `${solo ? games[run.steps[0].game].name : '5 分钟组合热身'} · ${levels[run.level]}`;
+  byId('resultTime').textContent = formatClock(Math.floor(used));
+  byId('scoreLabel').textContent = words ? '口答词数（自行记录）' : '正确率';
+  const answered = run.steps.reduce((sum, step) => sum + step.answered, 0);
+  const correct = run.steps.reduce((sum, step) => sum + step.correct, 0);
+  const accuracy = answered ? Math.round(100 * correct / answered) + '%' : '—';
+  byId('score').textContent = words ? String(run.steps[0].words) : accuracy;
+  const list = byId('resultList');
+  list.replaceChildren();
+  for (const step of run.steps) {
+    const row = element('li');
+    let detail = step.game === 'words' ? `练过 ${step.topics} 个主题`
+      : `答对 ${step.correct} / ${step.answered} 题 · 跳过 ${step.skipped} 题`;
+    if (!step.started) detail = '尚未开始';
+    row.append(element('span', games[step.game].name), element('span', detail));
+    list.append(row);
+  }
+  run = null;
+  showScreen('results');
+  byId('resultTitle').focus({preventScroll: true});
+}
+
+byId('startMix').addEventListener('click', () => {
+  launchButton = byId('startMix');
+  startRun(quickPlan, 1);
+});
+byId('numberForm').addEventListener('submit', event => {
+  event.preventDefault();
+  if (run?.question.kind !== 'number' || run.since === null) return;
+  const value = byId('numberAnswer').value.normalize('NFKC').trim();
+  if (/^\d+$/.test(value)) answer(String(Number(value)));
+  else feedback('请输入整数。');
+});
+byId('remember').addEventListener('click', () => {
+  if (activeStep() && run.question.kind === 'remember') {
+    showQuestion();
+    focusAnswer();
+  }
+});
+byId('skip').addEventListener('click', skip);
+byId('wordAdd').addEventListener('click', () => countWord(1));
+byId('wordUndo').addEventListener('click', () => countWord(-1));
+byId('pause').addEventListener('click', () => run?.since === null ? resumeRun() : pauseRun());
+byId('end').addEventListener('click', finish);
+byId('again').addEventListener('click', () => startRun(lastConfig.plan, lastConfig.level));
+byId('back').addEventListener('click', () => {
+  showScreen('home');
+  launchButton?.focus({preventScroll: true});
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRun(); });
+window.addEventListener('pagehide', pauseRun);
+document.addEventListener('keydown', event => {
+  if (event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (!run || run.since === null || run.question.kind !== 'choice' || !/^[1-4]$/.test(event.key)) return;
+  const option = run.question.options[Number(event.key) - 1];
+  if (option !== undefined) {
+    event.preventDefault();
+    answer(option);
+  }
+});
+buildMenu();

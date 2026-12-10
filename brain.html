@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>BRAIN · 大脑启动</title>
+  <script src="./theme.js?v=theme-fade"></script>
+  <link rel="stylesheet" href="./style.css?v=site-nav">
+  <link rel="stylesheet" href="./brain.css">
+  <script type="module" src="./brain.js"></script>
+</head>
+<body>
+<main class="brain-page">
+  <nav class="site-nav" aria-label="主导航">
+    <a href="./">GOAL</a>
+    <a href="./health.html">HEALTH</a>
+    <a href="./brain.html" aria-current="page">BRAIN</a>
+  </nav>
+  <header class="brain-header">
+    <h1>大脑启动</h1>
+    <button class="btn secondary theme-toggle" id="themeToggle" type="button" role="switch" aria-checked="false" hidden>
+      夜间模式<span class="theme-switch" aria-hidden="true"></span>
+    </button>
+  </header>
+
+  <div id="home">
+    <section aria-labelledby="quickTitle">
+      <div class="section-head">
+        <h2 id="quickTitle">5 分钟组合热身</h2>
+        <button type="button" class="btn primary" id="startMix">一键启动</button>
+      </div>
+      <ol class="quick-plan" id="quickPlan" aria-label="热身顺序"></ol>
+    </section>
+    <section aria-labelledby="soloTitle">
+      <div class="section-head solo-head">
+        <h2 id="soloTitle">自选小游戏</h2>
+        <div class="settings">
+          <label>单项时长
+            <select id="duration">
+              <option value="30">30 秒</option>
+              <option value="60" selected>1 分钟</option>
+              <option value="120">2 分钟</option>
+              <option value="180">3 分钟</option>
+              <option value="300">5 分钟</option>
+            </select>
+          </label>
+          <label>难度
+            <select id="level">
+              <option value="0">入门</option>
+              <option value="1" selected>标准</option>
+              <option value="2">挑战</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <ul class="game-list" id="gameList"></ul>
+    </section>
+    <details class="brain-areas">
+      <summary>这些练习涉及哪些脑区？</summary>
+      <p>下列脑区常在做类似任务时参与活动。游戏分数反映本项练习的表现。</p>
+      <dl id="areaList"></dl>
+    </details>
+  </div>
+
+  <section id="play" aria-labelledby="stageTitle" hidden>
+    <div class="play-header">
+      <div>
+        <p class="session-meta" id="sessionMeta"></p>
+        <h2 id="stageTitle" tabindex="-1"></h2>
+      </div>
+      <div class="clock-block">
+        <span class="clock" id="clock" role="timer" aria-label="训练剩余时间"></span>
+        <span id="stageClock" class="stage-clock"></span>
+      </div>
+    </div>
+    <progress id="progress" aria-label="训练进度" max="1" value="0"></progress>
+    <div id="exercise">
+      <div class="stimulus" aria-live="polite" aria-atomic="true">
+        <p id="cue"></p>
+        <p id="prompt"></p>
+      </div>
+      <form id="numberForm" novalidate hidden>
+        <label class="sr-only" for="numberAnswer">心算答案</label>
+        <input id="numberAnswer" type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" maxlength="8" placeholder="输入答案">
+        <button class="btn primary" type="submit">提交</button>
+      </form>
+      <div id="choices" class="choice-grid" role="group" aria-label="作答" hidden></div>
+      <button class="btn primary remember" id="remember" type="button" hidden>记住了，下一位</button>
+      <div id="wordActions" class="word-actions" hidden>
+        <button class="btn primary" id="wordAdd" type="button">记 1 个词</button>
+        <button class="btn secondary" id="wordUndo" type="button">撤销</button>
+      </div>
+      <div class="task-footer">
+        <span id="tally"></span>
+        <button class="text-btn" id="skip" type="button">跳过此题</button>
+      </div>
+      <p id="feedback" role="status"></p>
+    </div>
+    <p class="pause-note" id="pauseNote" hidden>已暂停</p>
+    <div class="session-actions">
+      <button class="btn secondary" id="pause" type="button">暂停</button>
+      <button class="text-btn" id="end" type="button">结束本次</button>
+    </div>
+  </section>
+
+  <section id="results" aria-labelledby="resultTitle" hidden>
+    <h2 id="resultTitle" tabindex="-1"></h2>
+    <p class="session-meta" id="resultMeta"></p>
+    <dl class="result-stats">
+      <div><dt>实际用时</dt><dd id="resultTime"></dd></div>
+      <div><dt id="scoreLabel"></dt><dd id="score"></dd></div>
+    </dl>
+    <ul id="resultList" class="result-list"></ul>
+    <div class="session-actions">
+      <button class="btn primary" id="again" type="button">再练一次</button>
+      <button class="btn secondary" id="back" type="button">返回选择</button>
+    </div>
+  </section>
+  <noscript>请启用 JavaScript 以开始练习。</noscript>
+</main>
+</body>
+</html>
