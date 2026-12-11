@@ -165,7 +165,7 @@ export function renderPractice(records) {
     const done = activeDays.has(current);
     const text = '周' + day;
     if (done) checked++;
-    const cell = element('li', text + (done ? ' ✓' : ''));
+    const cell = element('li', day + (done ? ' ✓' : ''));
     cell.classList.toggle('done', done);
     cell.setAttribute('aria-label', text + (done ? '已练习' : '未练习'));
     if (current === today) cell.setAttribute('aria-current', 'date');
