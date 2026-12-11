@@ -20,26 +20,26 @@ function arithmeticQuestions(level) {
     const b = randomInt(2, 9);
     const c = randomInt(2, 8);
     const d = randomInt(3, 12);
-    if (level === 0) return [`${a} + ${b} − ${c}`, a + b - c];
+    if (level === 0) return [`${a} + ${b} − ${c}`, a + b - c, '连续加减'];
     if (level === 1) {
       return pick([
-        [`${a} × ${b} − ${d}`, a * b - d],
-        [`${a} + ${b} × ${c}`, a + b * c],
-        [`${a * b} ÷ ${b} + ${d}`, a + d]
+        [`${a} × ${b} − ${d}`, a * b - d, '乘后减'],
+        [`${a} + ${b} × ${c}`, a + b * c, '混合加乘'],
+        [`${a * b} ÷ ${b} + ${d}`, a + d, '除后加']
       ]);
     }
     return pick([
-      [`(${a} + ${b}) × ${c} − ${d}`, (a + b) * c - d],
-      [`${a * c} ÷ ${c} + ${b} × ${d}`, a + b * d],
-      [`${a} × ${c} − ${d} + ${b}`, a * c - d + b]
+      [`(${a} + ${b}) × ${c} − ${d}`, (a + b) * c - d, '带括号'],
+      [`${a * c} ÷ ${c} + ${b} × ${d}`, a + b * d, '混合乘除'],
+      [`${a} × ${c} − ${d} + ${b}`, a * c - d + b, '乘后加减']
     ]);
   }
   let previous;
   return () => {
-    let [prompt, answer] = generate();
-    if (prompt === previous) [prompt, answer] = generate();
+    let [prompt, answer, type] = generate();
+    if (prompt === previous) [prompt, answer, type] = generate();
     previous = prompt;
-    return {kind: 'number', cue: '在脑中计算，输入最终结果。', prompt, answer: String(answer)};
+    return {kind: 'number', cue: '在脑中计算，输入最终结果。', prompt, answer: String(answer), type};
   };
 }
 
@@ -60,10 +60,11 @@ function memoryQuestions(level) {
         cue: `先记住这个数字（${history.length}/${distance}）。`
       };
     }
+    const answer = digit === target ? '相同' : '不同';
     return {
       kind: 'choice', prompt: digit,
-      cue: `第 ${history.length} 个数字 · 和 ${distance} 个位置之前的数字相同吗？`,
-      options: ['相同', '不同'], answer: digit === target ? '相同' : '不同'
+      cue: `第 ${history.length} 个数字 · 和往前 ${distance} 位的数字相同吗？`,
+      options: ['相同', '不同'], answer, type: answer
     };
   };
 }
@@ -82,7 +83,7 @@ function stroopQuestions(level) {
     const prompt = congruent ? ink.name : pick(options.filter(name => name !== ink.name));
     return {
       kind: 'choice', cue: '按字体实际显示的颜色作答。',
-      prompt, ink: ink.ink, options, answer: ink.name
+      prompt, ink: ink.ink, options, answer: ink.name, type: congruent ? '颜色与字义一致' : '颜色与字义冲突'
     };
   };
 }
@@ -99,6 +100,7 @@ function switchingQuestions(level) {
   let rule = pick(rules);
   let count = 0;
   return () => {
+    const previousRule = rule;
     const switchNow = level === 0 ? count % 3 === 0 : Math.random() < 0.65;
     if (count > 0 && switchNow) rule = pick(rules.filter(item => item !== rule));
     count++;
@@ -106,7 +108,8 @@ function switchingQuestions(level) {
     if (n >= pivot) n++;
     return {
       kind: 'choice', cue: rule.cue, prompt: String(n),
-      options: rule.options, answer: rule.options[rule.first(n) ? 0 : 1]
+      options: rule.options, answer: rule.options[rule.first(n) ? 0 : 1],
+      type: count === 1 ? '首题' : rule === previousRule ? '沿用规则' : '切换规则'
     };
   };
 }
@@ -130,7 +133,7 @@ function wordQuestions(level) {
     last = topic;
     return {
       kind: 'words', prompt: topic,
-      cue: '用日语说出符合主题的词。每说出一个不同的词，点一次「记 1 个词」。'
+      cue: '直接用日语说词。每说出一个符合主题、没重复的词，点一次「记 1 个词」。'
     };
   };
 }
@@ -141,7 +144,7 @@ export const games = {
     regions: '顶叶、外侧前额叶', paper: '39098250', questions: arithmeticQuestions
   },
   memory: {
-    name: '工作记忆', description: '记住一串数字，判断当前数字是否和几步前的数字相同。',
+    name: '工作记忆', description: '入门 1-back、标准 2-back、挑战 3-back。默认比较往前两位。',
     regions: '背外侧前额叶、后顶叶', paper: '15846822', questions: memoryQuestions
   },
   stroop: {

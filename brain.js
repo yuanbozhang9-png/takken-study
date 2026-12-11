@@ -1,4 +1,7 @@
-import {games, levels, quickPlan} from './brain-games.js';
+import {games, levels, quickPlan} from './brain-games.js?v=practice-records';
+import {
+  comparableSteps, describeRound, formatPracticeDate, gameLabel, loadPractice, practiceDay, renderPractice, writePractice
+} from './brain-records.js?v=practice-records';
 
 const byId = id => document.getElementById(id);
 const formatClock = seconds => [Math.floor(seconds / 60), seconds % 60]
@@ -8,6 +11,17 @@ let run = null;
 let timer;
 let lastConfig;
 let launchButton;
+let personalRecords = [];
+let resultView;
+let historyRequest = 0;
+
+const testToggle = byId('testMode');
+const feelingOptions = [...document.querySelectorAll('input[name="brainFeeling"]')];
+try {
+  testToggle.checked = sessionStorage.getItem('takken-brain-test-mode') === 'on';
+} catch {
+  // The switch works on this page when session storage is unavailable.
+}
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -18,7 +32,83 @@ function element(tag, text, className) {
 
 function showScreen(id) {
   for (const screen of ['home', 'play', 'results']) byId(screen).hidden = screen !== id;
+  updateReport();
   window.scrollTo(0, 0);
+}
+
+function updateReport() {
+  const record = resultView?.record ?? personalRecords[0];
+  byId('practiceReport').hidden = !record || !byId('play').hidden;
+  if (!record) return;
+  const name = record.mixed ? '组合热身' : gameLabel(record.steps[0].game, record.level);
+  const label = record.test ? '临时测试' : resultView ? '本次练习' : formatPracticeDate(record.endedAt);
+  byId('reportSource').textContent = label + ' · ' + name;
+  const [state, task] = describeRound(record, resultView?.feeling ?? record.feeling, personalRecords);
+  byId('reportState').textContent = state;
+  byId('reportTask').textContent = task;
+}
+
+async function refreshPractice() {
+  const request = ++historyRequest;
+  try {
+    const records = await loadPractice();
+    if (request !== historyRequest) return;
+    personalRecords = records;
+    byId('historyStorage').textContent = '保存在当前浏览器';
+    renderPractice(personalRecords);
+    updateReport();
+  } catch {
+    if (request === historyRequest) byId('historyStorage').textContent = '暂时无法读取记录';
+  }
+}
+
+function setRecordStatus(text, retry = false) {
+  byId('recordStatus').textContent = text;
+  byId('retryRecord').hidden = !retry;
+}
+
+function savedStatus(record) {
+  const day = practiceDay(record.endedAt);
+  const count = personalRecords.filter(entry => practiceDay(entry.endedAt) === day).length;
+  const activity = day === practiceDay(Date.now())
+    ? (count === 1 ? '今日已点亮' : `今日已完成 ${count} 轮`)
+    : '已记入练习记录';
+  let status = `${activity} · 累计 ${personalRecords.length} 轮`;
+  const [step] = record.steps;
+  if (!record.mixed && step.game !== 'words' && step.answered) {
+    const previous = comparableSteps(record, step, personalRecords.filter(item => item.endedAt <= record.endedAt)).find(item => item.answered);
+    if (previous) {
+      const difference = step.correct - previous.correct;
+      if (difference > 0) status += ` · 比上次多答对 ${difference} 题`;
+      else if (difference === 0) status += ' · 答对题数和上次相同';
+    }
+  }
+  return status;
+}
+
+async function saveResult(view) {
+  if (view.record.test || !view.record.completed) return;
+  const revision = ++view.revision;
+  const record = {...view.record, feeling: view.feeling};
+  if (resultView === view) setRecordStatus('正在保存练习记录…');
+  view.pending = view.pending.catch(() => {}).then(() => writePractice(record));
+  try {
+    await view.pending;
+    if (revision !== view.revision) return;
+    personalRecords = [record, ...personalRecords.filter(entry => entry.id !== record.id)]
+      .sort((a, b) => b.endedAt - a.endedAt);
+    renderPractice(personalRecords);
+    await refreshPractice();
+    if (resultView === view && revision === view.revision) setRecordStatus(savedStatus(record));
+  } catch {
+    if (resultView === view && revision === view.revision) setRecordStatus('浏览器未能保存这次更新。', true);
+  }
+}
+
+function updateTestSwitch() {
+  byId('testModeHint').textContent = testToggle.checked
+    ? '已开启 · 测试成绩仅在本轮显示。'
+    : '已关闭 · 正式练习完成后自动保存。';
 }
 
 function buildMenu() {
@@ -60,9 +150,10 @@ function startRun(plan, level) {
   let total = 0;
   const steps = plan.map(({game, seconds}) => {
     total += seconds;
-    return {game, end: total, answered: 0, correct: 0, skipped: 0, words: 0, topics: 0};
+    return {game, seconds, end: total, answered: 0, correct: 0, skipped: 0, words: 0, trials: [], topicResults: []};
   });
-  run = {steps, level, total, index: -1, elapsed: 0, since: performance.now()};
+  resultView = null;
+  run = {steps, level, total, index: -1, elapsed: 0, since: performance.now(), test: testToggle.checked};
   byId('exercise').hidden = false;
   byId('pauseNote').hidden = true;
   byId('pause').textContent = '暂停';
@@ -81,7 +172,7 @@ function tick() {
   if (!run || run.since === null) return;
   const used = elapsed();
   if (used >= run.total) {
-    finish();
+    finish(true);
     return;
   }
   const index = run.steps.findIndex(step => used < step.end);
@@ -89,14 +180,16 @@ function tick() {
   const mixed = run.steps.length > 1;
   if (index !== run.index) {
     const changingStage = run.index >= 0;
+    if (changingStage) closeTimedStep(run.steps[run.index]);
     run.index = index;
     step.started = true;
     run.draw = games[step.game].questions(run.level);
     run.nextTopicAt = used + 30;
-    byId('stageTitle').textContent = games[step.game].name;
-    byId('sessionMeta').textContent = mixed
+    byId('stageTitle').textContent = gameLabel(step.game, run.level);
+    const mode = run.test ? '临时测试 · ' : '';
+    byId('sessionMeta').textContent = mode + (mixed
       ? `组合热身 · 第 ${index + 1}/${run.steps.length} 项 · ${levels[run.level]}`
-      : `自选练习 · ${levels[run.level]}`;
+      : `自选练习 · ${levels[run.level]}`);
     feedback('');
     showQuestion();
     if (changingStage) byId('stageTitle').focus({preventScroll: true});
@@ -127,6 +220,7 @@ function showQuestion() {
   const step = run.steps[run.index];
   const question = run.draw();
   run.question = question;
+  run.questionStarted = elapsed();
   byId('cue').textContent = question.cue;
   const prompt = byId('prompt');
   prompt.textContent = question.prompt;
@@ -152,10 +246,34 @@ function showQuestion() {
   byId('skip').hidden = question.kind === 'remember';
   byId('skip').textContent = question.kind === 'words' ? '换个主题' : '跳过此题';
   if (question.kind === 'words') {
-    step.topics++;
-    run.topicWords = 0;
+    closeTopic(step, run.questionStarted);
+    step.topicResults.push({topic: question.prompt, words: 0, since: run.questionStarted, ms: 0});
   }
   updateTally();
+}
+
+function closeTopic(step, time) {
+  const topic = step.topicResults.at(-1);
+  if (topic?.since !== undefined) {
+    topic.ms = Math.max(0, Math.round((time - topic.since) * 1000));
+    delete topic.since;
+  }
+}
+
+function trackTrial(step, outcome, time, entered) {
+  const question = run.question;
+  const trial = {type: question.type, outcome, ms: Math.max(0, Math.round((time - run.questionStarted) * 1000))};
+  if (question.kind === 'number') {
+    trial.prompt = question.prompt;
+    trial.entered = entered;
+    trial.expected = question.answer;
+  }
+  step.trials.push(trial);
+}
+
+function closeTimedStep(step) {
+  if (step.game === 'words') closeTopic(step, step.end);
+  else if (run.question?.answer !== undefined) trackTrial(step, 'expired', step.end);
 }
 
 function focusAnswer() {
@@ -169,8 +287,9 @@ function focusAnswer() {
 function updateTally() {
   const step = run.steps[run.index];
   if (step.game === 'words') {
-    byId('wordUndo').disabled = run.topicWords === 0;
-    byId('tally').textContent = `本主题 ${run.topicWords} 词 · 合计 ${step.words} 词`;
+    const {words} = step.topicResults.at(-1);
+    byId('wordUndo').disabled = words === 0;
+    byId('tally').textContent = `本主题 ${words} 词 · 合计 ${step.words} 词`;
   } else {
     byId('tally').textContent = `已答 ${step.answered} 题 · 正确 ${step.correct} 题`;
   }
@@ -187,6 +306,7 @@ function answer(value, question = run?.question) {
   const correct = value === question.answer;
   step.answered++;
   if (correct) step.correct++;
+  trackTrial(step, correct ? 'correct' : 'wrong', elapsed(), value);
   feedback(correct ? '上一题答对了。' : `上一题的答案是「${question.answer}」。`, correct ? 'ok' : 'error');
   showQuestion();
   focusAnswer();
@@ -201,6 +321,7 @@ function skip() {
     feedback('');
   } else if (question.answer !== undefined) {
     step.skipped++;
+    trackTrial(step, 'skipped', elapsed());
     feedback(`已跳过，上一题的答案是「${question.answer}」。`);
   } else {
     return;
@@ -211,8 +332,10 @@ function skip() {
 
 function countWord(delta) {
   const step = activeStep();
-  if (step?.game !== 'words' || run.topicWords + delta < 0) return;
-  run.topicWords += delta;
+  if (step?.game !== 'words') return;
+  const topic = step.topicResults.at(-1);
+  if (topic.words + delta < 0) return;
+  topic.words += delta;
   step.words += delta;
   updateTally();
 }
@@ -242,14 +365,23 @@ function resumeRun() {
   }
 }
 
-function finish() {
+function finish(completed = false) {
   if (!run) return;
   clearInterval(timer);
   const used = Math.min(elapsed(), run.total);
   const solo = run.steps.length === 1;
   const words = run.steps[0].game === 'words';
-  byId('resultTitle').textContent = used >= run.total ? '训练完成' : '本次练习已结束';
-  byId('resultMeta').textContent = `${solo ? games[run.steps[0].game].name : '5 分钟组合热身'} · ${levels[run.level]}`;
+  const step = run.steps[run.index];
+  if (completed) closeTimedStep(step);
+  else if (words) closeTopic(step, used);
+  const record = {
+    id: crypto.randomUUID(), endedAt: Date.now(), level: run.level,
+    mixed: !solo, completed, test: run.test,
+    steps: run.steps.map(({end, ...entry}) => entry)
+  };
+  byId('resultTitle').textContent = completed ? '训练完成' : '本次练习已结束';
+  const mode = record.test ? '临时测试 · ' : '';
+  byId('resultMeta').textContent = mode + `${solo ? gameLabel(run.steps[0].game, run.level) : '5 分钟组合热身'} · ${levels[run.level]}`;
   byId('resultTime').textContent = formatClock(Math.floor(used));
   byId('scoreLabel').textContent = words ? '口答词数（自行记录）' : '正确率';
   const answered = run.steps.reduce((sum, step) => sum + step.answered, 0);
@@ -260,17 +392,39 @@ function finish() {
   list.replaceChildren();
   for (const step of run.steps) {
     const row = element('li');
-    let detail = step.game === 'words' ? `练过 ${step.topics} 个主题`
+    let detail = step.game === 'words' ? `练过 ${step.topicResults.length} 个主题`
       : `答对 ${step.correct} / ${step.answered} 题 · 跳过 ${step.skipped} 题`;
     if (!step.started) detail = '尚未开始';
     row.append(element('span', games[step.game].name), element('span', detail));
     list.append(row);
   }
+  resultView = {record, feeling: undefined, revision: 0, pending: Promise.resolve()};
+  for (const option of feelingOptions) option.checked = false;
   run = null;
   showScreen('results');
   byId('resultTitle').focus({preventScroll: true});
+  if (record.test) setRecordStatus('临时测试 · 成绩仅在本轮显示。');
+  else if (!completed) setRecordStatus('提前结束 · 本轮未打卡。');
+  else void saveResult(resultView);
 }
 
+testToggle.addEventListener('change', () => {
+  updateTestSwitch();
+  try {
+    sessionStorage.setItem('takken-brain-test-mode', testToggle.checked ? 'on' : 'off');
+  } catch {
+    // Session storage is optional.
+  }
+});
+for (const option of feelingOptions) {
+  option.addEventListener('change', () => {
+    if (!option.checked || !resultView) return;
+    resultView.feeling = option.value;
+    updateReport();
+    void saveResult(resultView);
+  });
+}
+byId('retryRecord').addEventListener('click', () => { if (resultView) void saveResult(resultView); });
 byId('startMix').addEventListener('click', () => {
   launchButton = byId('startMix');
   startRun(quickPlan, 1);
@@ -292,13 +446,20 @@ byId('skip').addEventListener('click', skip);
 byId('wordAdd').addEventListener('click', () => countWord(1));
 byId('wordUndo').addEventListener('click', () => countWord(-1));
 byId('pause').addEventListener('click', () => run?.since === null ? resumeRun() : pauseRun());
-byId('end').addEventListener('click', finish);
+byId('end').addEventListener('click', () => {
+  tick();
+  if (run) finish();
+});
 byId('again').addEventListener('click', () => startRun(lastConfig.plan, lastConfig.level));
 byId('back').addEventListener('click', () => {
+  resultView = null;
   showScreen('home');
   launchButton?.focus({preventScroll: true});
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pauseRun(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pauseRun();
+  else void refreshPractice();
+});
 window.addEventListener('pagehide', pauseRun);
 document.addEventListener('keydown', event => {
   if (event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -310,3 +471,6 @@ document.addEventListener('keydown', event => {
   }
 });
 buildMenu();
+updateTestSwitch();
+renderPractice(personalRecords);
+void refreshPractice();

@@ -9,8 +9,8 @@
   <title>BRAIN · 大脑启动</title>
   <script src="./theme.js?v=theme-fade"></script>
   <link rel="stylesheet" href="./style.css?v=site-nav">
-  <link rel="stylesheet" href="./brain.css">
-  <script type="module" src="./brain.js"></script>
+  <link rel="stylesheet" href="./brain.css?v=practice-records">
+  <script type="module" src="./brain.js?v=practice-records"></script>
 </head>
 <body>
 <main class="brain-page">
@@ -27,6 +27,20 @@
   </header>
 
   <div id="home">
+    <section class="practice-overview" aria-labelledby="weekTitle">
+      <div class="section-head">
+        <h2 id="weekTitle">本周练习</h2>
+        <span class="session-meta" id="practiceTotal"></span>
+      </div>
+      <ol class="practice-week" id="practiceWeek" aria-label="本周练习天数（日本时间）"></ol>
+    </section>
+    <div class="test-settings">
+      <label class="test-switch">
+        <input id="testMode" type="checkbox" role="switch" autocomplete="off" aria-describedby="testModeHint">
+        临时测试
+      </label>
+      <p id="testModeHint" class="session-meta">开启后可试练，成绩仅在本轮显示。</p>
+    </div>
     <section aria-labelledby="quickTitle">
       <div class="section-head">
         <h2 id="quickTitle">5 分钟组合热身</h2>
@@ -57,6 +71,13 @@
         </div>
       </div>
       <ul class="game-list" id="gameList"></ul>
+    </section>
+    <section class="practice-history" aria-labelledby="historyTitle">
+      <div class="section-head">
+        <h2 id="historyTitle">练习记录</h2>
+        <span class="session-meta" id="historyStorage">保存在当前浏览器</span>
+      </div>
+      <div id="practiceHistory"></div>
     </section>
     <details class="brain-areas">
       <summary>这些练习涉及哪些脑区？</summary>
@@ -114,10 +135,30 @@
       <div><dt id="scoreLabel"></dt><dd id="score"></dd></div>
     </dl>
     <ul id="resultList" class="result-list"></ul>
+    <div class="practice-feedback">
+      <p class="session-meta" id="recordStatus" role="status"></p>
+      <button class="text-btn" id="retryRecord" type="button" hidden>重试保存</button>
+    </div>
+    <fieldset class="feeling-options">
+      <legend>感觉如何？（可选）</legend>
+      <label><input name="brainFeeling" type="radio" value="alert"> 清醒</label>
+      <label><input name="brainFeeling" type="radio" value="usual"> 一般</label>
+      <label><input name="brainFeeling" type="radio" value="tired"> 困</label>
+    </fieldset>
     <div class="session-actions">
       <button class="btn primary" id="again" type="button">再练一次</button>
       <button class="btn secondary" id="back" type="button">返回选择</button>
     </div>
+  </section>
+  <section class="practice-report" id="practiceReport" aria-labelledby="reportTitle" hidden>
+    <div class="section-head">
+      <h2 id="reportTitle">本次状态</h2>
+      <span id="reportSource" class="session-meta"></span>
+    </div>
+    <dl aria-live="polite">
+      <div><dt>当前状态</dt><dd id="reportState"></dd></div>
+      <div><dt>适合做</dt><dd id="reportTask"></dd></div>
+    </dl>
   </section>
   <noscript>请启用 JavaScript 以开始练习。</noscript>
 </main>
