@@ -2,7 +2,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://cdn.jsdelivr.net; frame-src https://www.retio.or.jp; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'">
-<title>GOAL</title><script src="./theme.js?v=theme-fade"></script><link rel="stylesheet" href="./style.css?v=site-nav"><script type="module" src="./app.js?v=daily-average"></script>
+<title>GOAL</title><script src="./theme.js?v=theme-fade"></script><link rel="stylesheet" href="./style.css?v=life-year-markers"><script type="module" src="./app.js?v=life-year-markers"></script>
 </head><body><main>
 <nav class="site-nav" aria-label="主导航">
   <a href="./" aria-current="page">GOAL</a>
@@ -74,7 +74,7 @@
   </button>
 </div>
 </div>
-<section><h2>30歳までの時間</h2><div class="statline"><span id="pastStat"></span><span id="futureStat"></span></div><div id="life" class="life"></div><p id="lifeLock" class="life-lock">登录后读取私人出生日期，显示30行人生时间轴。出生日期不写入公开源码。</p><div class="legend"><span><i class="sw color-0"></i>过去</span><span><i class="sw color-1"></i>今天</span><span><i class="sw color-2"></i>未来</span></div></section>
+<section><h2>30歳までの時間</h2><div class="statline"><span id="pastStat"></span><span id="futureStat"></span></div><div id="life" class="life"></div><p id="lifeLock" class="life-lock">登录后读取私人出生日期，显示30行人生时间轴。出生日期不写入公开源码。</p><div class="legend"><span><i class="sw color-0"></i>过去</span><span><i class="sw color-month"></i>今年月初</span><span><i class="sw color-1"></i>今天</span><span><i class="sw color-2"></i>未来</span></div></section>
 <div id="studyArea" hidden>
 <section><h2>今日の一問 · 每日练习</h2><div class="toolbar"><label>年份 <select id="yearFilter"><option value="all">已核验年份</option value="2024">2024</option><option value="2025">2025</option><option value="2026" disabled>2026 · 待官方标准答案</option></select></label><label>分类 <select id="categoryFilter"><option value="all">全部</option><option>権利関係</option><option>宅建業法</option><option>法令上の制限</option><option>税・その他</option></select></label></div>
 <p class="small" id="answerStats"></p>

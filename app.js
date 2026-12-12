@@ -363,6 +363,7 @@ function renderLife(){
   if(!profile?.birthday){$('lifeLock').hidden=false;return;}
   try{
     const model=lifeModel(profile.birthday);$('lifeLock').hidden=true;
+    const currentYearPrefix = dateFromDay(model.current).slice(0, 5);
     $('pastStat').textContent=`过去 ${model.past.toLocaleString()} 天（不含今天）`;
     $('futureStat').textContent=`剩余 ${model.remaining.toLocaleString()} 天（含今天）`;
     const frag=document.createDocumentFragment();
@@ -372,7 +373,12 @@ function renderLife(){
       const cells=document.createElement('div');cells.className='days';cells.style.gridTemplateColumns=`repeat(${row.end-row.start},minmax(0,1fr))`;
       cells.setAttribute('aria-label',`${row.age}岁，共${row.end-row.start}天`);
       for(let d=row.start;d<row.end;d++){
-        const cell=document.createElement('span');cell.className='day'+(d<model.current?' past':d===model.current?' today':'');cell.title=dateFromDay(d);cells.append(cell);
+        const date = dateFromDay(d);
+        const cell = document.createElement('span');
+        cell.className = 'day' + (d < model.current ? ' past' : d === model.current ? ' today' : '');
+        if (date.startsWith(currentYearPrefix) && date.endsWith('-01')) cell.classList.add('month-start');
+        cell.title = date;
+        cells.append(cell);
       }
       outer.append(label,cells);frag.append(outer);
     }
