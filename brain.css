@@ -3,12 +3,16 @@
   --ink-blue: #205aa4;
   --ink-green: #19754c;
   --ink-purple: #723a98;
+  --ink-orange: #a44c00;
+  --ink-gray: #606873;
 }
 [data-theme="dark"] .brain-page {
   --ink-red: #ff999d;
   --ink-blue: #90bcff;
   --ink-green: #80d8a5;
   --ink-purple: #d0a6fa;
+  --ink-orange: #ffc078;
+  --ink-gray: #b7bec7;
 }
 .brain-page :is(h1, h2, h3, p, ul, ol, dl, dd) { margin: 0; }
 .brain-page :is(ul, ol) { list-style: none; padding: 0; }
@@ -175,6 +179,8 @@
 .ink-blue { color: var(--ink-blue); }
 .ink-green { color: var(--ink-green); }
 .ink-purple { color: var(--ink-purple); }
+.ink-orange { color: var(--ink-orange); }
+.ink-gray { color: var(--ink-gray); }
 #numberForm, .word-actions { display: flex; gap: 8px; }
 #numberAnswer {
   flex: 1;
@@ -261,6 +267,11 @@
 .practice-report dl { margin-top: 8px; }
 .practice-report dl > div { display: grid; grid-template-columns: 4.3em minmax(0, 1fr); gap: 8px; padding-block: 5px; line-height: 1.55; }
 .practice-report dt { font-weight: 550; color: var(--link); }
+.report-details { margin-top: 7px; border-top: 1px solid var(--rule); }
+.report-details > summary { min-height: 44px; padding-block: 10px; font-size: .875rem; }
+#reportEvidence > div { border-top: 1px solid var(--rule); padding-block: 8px; }
+#reportEvidence h3 { margin-bottom: 4px; }
+#reportEvidence li { padding-block: 2px; overflow-wrap: anywhere; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 540px) {
   .solo-head { display: grid; gap: 8px; }

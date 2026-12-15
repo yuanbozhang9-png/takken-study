@@ -1,7 +1,8 @@
-import {games, levels, quickPlan} from './brain-games.js?v=practice-records';
+import {games, levels, quickPlan} from './brain-games.js?v=round-detail';
 import {
-  comparableSteps, describeRound, formatPracticeDate, gameLabel, loadPractice, practiceDay, renderPractice, writePractice
-} from './brain-records.js?v=practice-records';
+  comparableSteps, formatPracticeDate, gameLabel, loadPractice, practiceDay, renderPractice, writePractice
+} from './brain-records.js?v=round-detail';
+import {describeRound} from './brain-report.js?v=round-detail';
 
 const byId = id => document.getElementById(id);
 const formatClock = seconds => [Math.floor(seconds / 60), seconds % 60]
@@ -39,13 +40,22 @@ function showScreen(id) {
 function updateReport() {
   const record = resultView?.record ?? personalRecords[0];
   byId('practiceReport').hidden = !record || !byId('play').hidden;
-  if (!record) return;
+  if (byId('practiceReport').hidden) return;
   const name = record.mixed ? '组合热身' : gameLabel(record.steps[0].game, record.level);
   const label = record.test ? '临时测试' : resultView ? '本次练习' : formatPracticeDate(record.endedAt);
   byId('reportSource').textContent = label + ' · ' + name;
-  const [state, task] = describeRound(record, resultView?.feeling ?? record.feeling, personalRecords);
+  const {state, task, sections} = describeRound(record, resultView?.feeling ?? record.feeling, personalRecords);
   byId('reportState').textContent = state;
   byId('reportTask').textContent = task;
+  byId('reportDetails').hidden = !sections.length;
+  const evidence = sections.map(({title, lines}) => {
+    const item = element('div');
+    const list = element('ul', undefined, 'session-meta');
+    list.append(...lines.map(line => element('li', line)));
+    item.append(element('h3', title), list);
+    return item;
+  });
+  byId('reportEvidence').replaceChildren(...evidence);
 }
 
 async function refreshPractice() {
@@ -150,7 +160,10 @@ function startRun(plan, level) {
   let total = 0;
   const steps = plan.map(({game, seconds}) => {
     total += seconds;
-    return {game, seconds, end: total, answered: 0, correct: 0, skipped: 0, words: 0, trials: [], topicResults: []};
+    return {
+      game, seconds, version: games[game].version ?? 1, end: total,
+      answered: 0, correct: 0, skipped: 0, words: 0, trials: [], topicResults: []
+    };
   });
   resultView = null;
   run = {steps, level, total, index: -1, elapsed: 0, since: performance.now(), test: testToggle.checked};
@@ -263,11 +276,12 @@ function closeTopic(step, time) {
 function trackTrial(step, outcome, time, entered) {
   const question = run.question;
   const trial = {type: question.type, outcome, ms: Math.max(0, Math.round((time - run.questionStarted) * 1000))};
-  if (question.kind === 'number') {
+  if (question.kind === 'number' || question.ink) {
     trial.prompt = question.prompt;
     trial.entered = entered;
     trial.expected = question.answer;
   }
+  if (question.rule) trial.rule = question.rule;
   step.trials.push(trial);
 }
 
@@ -399,6 +413,7 @@ function finish(completed = false) {
     list.append(row);
   }
   resultView = {record, feeling: undefined, revision: 0, pending: Promise.resolve()};
+  byId('reportDetails').open = false;
   for (const option of feelingOptions) option.checked = false;
   run = null;
   showScreen('results');
@@ -463,7 +478,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', pauseRun);
 document.addEventListener('keydown', event => {
   if (event.isComposing || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
-  if (!run || run.since === null || run.question.kind !== 'choice' || !/^[1-4]$/.test(event.key)) return;
+  if (!run || run.since === null || run.question.kind !== 'choice' || !/^[1-9]$/.test(event.key)) return;
   const option = run.question.options[Number(event.key) - 1];
   if (option !== undefined) {
     event.preventDefault();
