@@ -14,15 +14,6 @@ function pick(values) {
   return values[randomInt(0, values.length - 1)];
 }
 
-function shuffle(values) {
-  const deck = values.slice();
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = randomInt(0, i);
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
-}
-
 function arithmeticQuestions(level) {
   function generate() {
     const a = randomInt(12, level === 0 ? 24 : 48);
@@ -80,21 +71,15 @@ function memoryQuestions(level) {
 
 const colors = [
   {name: '红', ink: 'red'}, {name: '蓝', ink: 'blue'},
-  {name: '绿', ink: 'green'}, {name: '紫', ink: 'purple'},
-  {name: '橙', ink: 'orange'}, {name: '灰', ink: 'gray'}
+  {name: '绿', ink: 'green'}, {name: '紫', ink: 'purple'}
 ];
 
 function stroopQuestions(level) {
-  const palette = colors.slice(0, [2, 5, 6][level]);
+  const palette = colors.slice(0, level + 2);
   const options = palette.map(color => color.name);
-  const conflicts = [4, 5, 6][level];
-  let deck = [];
-  let colorDeck = [];
   return () => {
-    if (!deck.length) deck = shuffle(Array.from({length: 8}, (_, i) => i >= conflicts));
-    if (!colorDeck.length) colorDeck = shuffle(palette);
-    const ink = colorDeck.pop();
-    const congruent = deck.pop();
+    const ink = pick(palette);
+    const congruent = Math.random() < [0.45, 0.25, 0.1][level];
     const prompt = congruent ? ink.name : pick(options.filter(name => name !== ink.name));
     return {
       kind: 'choice', cue: '按字体实际显示的颜色作答。',
@@ -103,72 +88,28 @@ function stroopQuestions(level) {
   };
 }
 
-const parityRule = {name: '奇偶', cue: '判断奇偶', options: ['奇数', '偶数'], first: n => n % 2 === 1};
-const tens = n => Math.floor(n / 10);
-const ones = n => n % 10;
-const standardRules = [
-  parityRule,
-  {name: '和 50 比大小', cue: '和 50 比大小', options: ['小于 50', '50 及以上'], first: n => n < 50},
-  {
-    name: '范围判断', cue: '是否在 20～49 之间（含边界）',
-    options: ['范围内', '范围外'], first: n => n >= 20 && n <= 49
-  },
-  {
-    name: '数位比较', cue: '比较十位和个位',
-    options: ['十位 ＞ 个位', '十位 ≤ 个位'], first: n => tens(n) > ones(n)
-  },
-  {name: '是否含 7', cue: '数字里有没有 7', options: ['含 7', '不含 7'], first: n => tens(n) === 7 || ones(n) === 7}
-];
-const challengeRules = [
-  {
-    name: '被 3 整除', cue: '能否被 3 整除',
-    options: ['能整除', '不能整除'], first: n => n % 3 === 0
-  },
-  {
-    name: '数位和奇偶', cue: '十位加个位，判断和的奇偶',
-    options: ['和是奇数', '和是偶数'], first: n => (tens(n) + ones(n)) % 2 === 1
-  }
-];
-
 function switchingQuestions(level) {
-  const beginnerRules = [parityRule, {
-    name: '和 5 比大小', cue: '和 5 比大小', options: ['小于 5', '5 及以上'], first: n => n < 5
-  }];
-  const rules = [beginnerRules, standardRules, [...standardRules, ...challengeRules]][level];
-  const numbers = level === 0 ? Array.from({length: 9}, (_, i) => i + 1)
-    : Array.from({length: 90}, (_, i) => i + 10);
-  const choicesByRule = new Map(rules.map(rule => [rule, {
-    numbers: [numbers.filter(rule.first), numbers.filter(n => !rule.first(n))],
-    bag: []
-  }]));
-  let rule;
-  let ruleDeck = [];
-  let repeats = 0;
-  let previousNumber;
-
-  function nextRule() {
-    if (!ruleDeck.length) ruleDeck = shuffle(rules);
-    const index = ruleDeck.findIndex(candidate => candidate !== rule);
-    return ruleDeck.splice(index, 1)[0];
+  const pivot = level === 2 ? 50 : 5;
+  const rules = [
+    {cue: '判断奇偶', options: ['奇数', '偶数'], first: n => n % 2 === 1},
+    {cue: `和 ${pivot} 比大小`, options: [`小于 ${pivot}`, `大于 ${pivot}`], first: n => n < pivot}
+  ];
+  if (level === 2) {
+    rules.push({cue: '判断能否被 3 整除', options: ['能整除', '不能整除'], first: n => n % 3 === 0});
   }
-
+  let rule = pick(rules);
+  let count = 0;
   return () => {
     const previousRule = rule;
-    if (repeats === 0) {
-      rule = nextRule();
-      repeats = level === 0 ? 2 : pick([1, 1, 2]);
-    } else {
-      repeats--;
-    }
-    const choices = choicesByRule.get(rule);
-    if (!choices.bag.length) choices.bag = shuffle([0, 0, 1, 1]);
-    const side = choices.bag.pop();
-    const number = pick(choices.numbers[side].filter(n => n !== previousNumber));
-    previousNumber = number;
+    const switchNow = level === 0 ? count % 3 === 0 : Math.random() < 0.65;
+    if (count > 0 && switchNow) rule = pick(rules.filter(item => item !== rule));
+    count++;
+    let n = level === 2 ? randomInt(11, 88) : randomInt(1, 8);
+    if (n >= pivot) n++;
     return {
-      kind: 'choice', cue: rule.cue, prompt: String(number),
-      options: rule.options, answer: rule.options[side], rule: rule.name,
-      type: !previousRule ? '首题' : rule === previousRule ? '沿用规则' : '切换规则'
+      kind: 'choice', cue: rule.cue, prompt: String(n),
+      options: rule.options, answer: rule.options[rule.first(n) ? 0 : 1],
+      type: count === 1 ? '首题' : rule === previousRule ? '沿用规则' : '切换规则'
     };
   };
 }
@@ -207,12 +148,12 @@ export const games = {
     regions: '背外侧前额叶、后顶叶', paper: '15846822', questions: memoryQuestions
   },
   stroop: {
-    name: '抗干扰', description: '按字体实际颜色作答。标准 5 色，挑战 6 色。',
-    regions: '前扣带皮层、外侧前额叶', paper: '14963333', questions: stroopQuestions, version: 2
+    name: '抗干扰', description: '看到带颜色的汉字，选择字体的实际颜色。',
+    regions: '前扣带皮层、外侧前额叶', paper: '14963333', questions: stroopQuestions
   },
   switching: {
-    name: '规则切换', description: '按提示二选一。标准 5 条规则，挑战 7 条规则。',
-    regions: '外侧额叶、后顶叶', paper: '21391260', questions: switchingQuestions, version: 2
+    name: '规则切换', description: '看每题提示，在判断奇偶和比较大小等规则之间切换。',
+    regions: '外侧额叶、后顶叶', paper: '21391260', questions: switchingQuestions
   },
   words: {
     name: '语言提取', description: '围绕一个主题用日语说词，自行计数。每 30 秒换一个主题。',
