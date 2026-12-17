@@ -1,60 +1,53 @@
 import {CONFIG} from './config.js';
-
-const historyDays = 30;
-const displayedDays = 7;
-const minimumHeartMetrics = 2;
-const heartMetrics = [
- ['静息心率','bpm','var(--health-chart-d)','resting_bpm'],
- ['睡眠心率','bpm','var(--health-chart-purple)','sleep_bpm'],
- ['全天平均心率','bpm','var(--health-chart-c)','average_bpm'],
- ['步行平均心率','bpm','var(--health-chart-orange)','walking_bpm'],
- ['心率变异性 HRV','ms','var(--health-chart-sage)','hrv_ms'],
- ['有氧恢复心率','bpm','var(--health-chart-purple)','recovery_bpm']
+const stages=[['深度','var(--health-deep)'],['核心','var(--health-core)'],['REM','var(--health-rem)'],['清醒','var(--health-awake)']];
+const activityMetrics=[
+  ['活动消耗热量','kcal','var(--health-chart-c)','active_kcal'],
+  ['站立时间','min','var(--health-chart-sage)','stand_minutes'],
+  ['锻炼时间','min','var(--health-chart-orange)','exercise_minutes'],
+  ['步行＋跑步距离','km','var(--health-chart-purple)','walking_running_km',1]
 ];
-const columns = ['day','sleep_minutes',...heartMetrics.map(([, , , field]) => field)].join(',');
-const measured = value => Number.isFinite(value) && value > 0;
-const shortDate = day => day.slice(5).replace('-', '/');
-
-function validDays(records) {
- return records.filter(row => measured(row.sleep_minutes) &&
-  heartMetrics.filter(([, , , field]) => measured(row[field])).length >= minimumHeartMetrics
- ).slice(-displayedDays);
+const heartMetrics=[
+  ['静息心率','bpm','var(--health-chart-d)','resting_bpm'],
+  ['睡眠心率','bpm','var(--health-chart-purple)','sleep_bpm'],
+  ['全天平均心率','bpm','var(--health-chart-c)','average_bpm'],
+  ['步行平均心率','bpm','var(--health-chart-orange)','walking_bpm'],
+  ['心率变异性 HRV','ms','var(--health-chart-sage)','hrv_ms']
+];
+const energyFields=[['活动消耗','active_kcal'],['静息消耗','resting_kcal']];
+const heartFields=heartMetrics.map(([, , , field])=>field);
+const heartCoverage=heartFields.flatMap((field,i)=>heartFields.slice(i+1).map(other=>
+ `and(${field}.gt.0,${other}.gt.0)`
+)).join(',');
+const healthColumns=[
+ 'day','sleep_minutes','sleep_start','sleep_end','deep_minutes','core_minutes','rem_minutes','awake_minutes',
+ 'resting_kcal',...activityMetrics.map(([, , , field])=>field),...heartFields
+].join(',');
+// A meaningful day has a sleep record and at least two measured heart indicators.
+const validDayQuery=(client,columns)=>client.from('health_daily').select(columns)
+ .gt('sleep_minutes',0).or(heartCoverage);
+function duration(minutes){
+ if(!Number.isFinite(minutes))return '—';
+ const n=Math.round(minutes);
+ if(n<60)return n+'m';
+ return Math.floor(n/60)+'h'+String(n%60).padStart(2,'0')+'m';
 }
-
+const total=night=>night.parts.reduce((a,b)=>a+b,0);
+const bar=(night,width=100)=>'<div class="bar" style="width:'+width+'%" role="img" aria-label="'+night.parts.map((v,i)=>stages[i][0]+' '+duration(v)).join('，')+'">'+night.parts.map((v,i)=>'<span style="--minutes:'+(v??0)+';--stage:'+stages[i][1]+'"></span>').join('')+'</div>';
 function spark(data,color){
- const present=data.filter(measured);
+ const present=data.filter(Number.isFinite);
  const min=Math.min(...present), max=Math.max(...present);
- const point=(i,v)=>[i*30+15, max===min?15:25-20*(v-min)/(max-min)];
- const last=data.findLastIndex(measured);
+ const x=i=>210*(i+.5)/data.length;
+ const point=(i,v)=>[x(i), max===min?15:25-20*(v-min)/(max-min)];
  let path='';
- const dots=data.map((value,i)=>{
-  if(!measured(value))return '';
-  const [x,y]=point(i,value);
-  path+=(path?'L':'M')+x+' '+y;
-  return `<circle cx="${x}" cy="${y}" r="${i===last?2.8:1.35}" fill="${color}"/>`;
- }).join('');
- const guides=data.map((_,i)=>`<path d="M${i*30+15} 1v28" stroke="var(--rule)" stroke-width=".7" vector-effect="non-scaling-stroke"/>`).join('');
- return `<svg class="chart" viewBox="0 0 ${data.length*30} 30" preserveAspectRatio="none" aria-hidden="true">${guides}<path d="${path}" stroke="${color}" stroke-width="1.45" vector-effect="non-scaling-stroke" fill="none"/>${dots}</svg>`;
+ data.forEach((v,i)=>{if(v===null)return;path+=(path?'L':'M')+point(i,v).join(' ');});
+ const last=data.findLastIndex(Number.isFinite);
+ return '<svg class="chart" viewBox="0 0 210 30" preserveAspectRatio="none" aria-hidden="true">'+data.map((_,i)=>'<path d="M'+x(i)+' 1v28" stroke="var(--rule)" stroke-width=".7" vector-effect="non-scaling-stroke"/>').join('')+'<path d="'+path+'" stroke="'+color+'" stroke-width="1.45" vector-effect="non-scaling-stroke" fill="none"/>'+data.map((v,i)=>{if(v===null)return '';const [x,y]=point(i,v);return '<circle cx="'+x+'" cy="'+y+'" r="'+(i===last?2.8:1.35)+'" fill="'+color+'"/>';}).join('')+'</svg>';
 }
-
-function showMetric([name,unit,color,field],rows,dateSlots){
- const data=rows.map(row=>row[field]);
- const present=data.filter(measured);
- if(!present.length)return '';
- const latestIndex=data.findLastIndex(measured);
- const day=rows[latestIndex].day;
- const latestDate=latestIndex===rows.length-1?'':`<time class="reading-day" datetime="${day}">${shortDate(day)}</time>`;
- const mean=present.reduce((sum,value)=>sum+value,0)/present.length;
- const id='values-'+field;
- return `<button class="metric metric-grid" aria-expanded="false" aria-controls="${id}">
-  <span class="label">${name}</span>${spark(data,color)}
-  <span class="latest"><strong>${data[latestIndex].toFixed(0)}</strong><span class="unit">${unit}</span>${latestDate}</span>
- </button><div class="values metric-grid" id="${id}" hidden>
-  <span class="secondary metric-average">均值 ${Number(mean.toFixed(1))} ${unit} · ${present.length} 日</span>
-  <div class="slots">${dateSlots}${data.map(value=>`<span>${measured(value)?value.toFixed(0):'—'}</span>`).join('')}</div>
- </div>`;
+const nums=(x,dec)=>Number.isFinite(x)?x.toFixed(dec):'';
+function metric([name,unit,color,data,dec=0],id,dateSlots){
+ const latest=data.findLast(Number.isFinite);
+ return '<button class="metric metric-grid" aria-expanded="false" aria-controls="'+id+'"><span class="label">'+name+'</span>'+spark(data,color)+'<span class="latest"><strong>'+(nums(latest,dec)||'—')+'</strong><span class="unit">'+unit+'</span></span></button><div class="values metric-grid" id="'+id+'" hidden><span class="secondary">有效日明细</span><div class="slots">'+dateSlots+data.map(v=>'<span>'+nums(v,dec)+'</span>').join('')+'</div><span class="secondary right">'+unit+'</span></div>';
 }
-
 function weekDateSlots(days){
  return days.map((date,i)=>{
   const month=Number(date.slice(5,7));
@@ -63,38 +56,159 @@ function weekDateSlots(days){
   return `<time datetime="${date}" aria-label="${month}月${day}日"><span class="${monthClass}">${month}<span class="date-divider">/</span></span>${day}</time>`;
  }).join('');
 }
+const shortDate=day=>day.slice(5).replace('-','/');
+const activityPeriods=[30,7];
+let activityPeriod=activityPeriods[0];
+let renderActivity;
+function activityChart(days,values,color,dec){
+ if(!days.length)return '<div class="activity-plot"><p class="activity-empty">暂无有效记录</p></div>';
+ const present=values.filter(Number.isFinite);
+ const min=Math.min(...present), max=Math.max(...present);
+ const x=index=>days.length===1?50:8+84*index/(days.length-1);
+ const dateIndexes=[...new Set([0,Math.floor((days.length-1)/3),Math.floor(2*(days.length-1)/3),days.length-1])];
+ const dates=dateIndexes.map(i=>`<time datetime="${days[i]}" style="--position:${x(i)}%">${shortDate(days[i])}</time>`).join('');
+ const dateAxis=`<div class="activity-dates">${dates}</div>`;
+ if(!present.length)return `<div class="activity-plot"><p class="activity-empty">暂无记录</p>${dateAxis}</div>`;
+
+ const step=Math.max(dec ? 0.5 : 1,Math.ceil((max-min)/4));
+ const low=Math.max(0,Math.floor(min/step)*step-(min===max?step:0));
+ const high=Math.max(low+step,Math.ceil(max/step)*step+(min===max?step:0));
+ const y=value=>95-90*(value-low)/(high-low);
+ const ticks=[high,(high+low)/2,low];
+ const last=values.findLastIndex(Number.isFinite);
+ let path='';
+ const points=values.map((value,i)=>{
+  if(value===null)return '';
+  path+=(path?' L ':'M ')+x(i)+' '+y(value);
+  return `<i class="${i===last?'activity-point activity-latest-point':'activity-point'}" style="--x:${x(i)}%;--y:${y(value)}%"></i>`;
+ }).join('');
+ const guides=ticks.map(value=>`<path d="M0 ${y(value)}H100" stroke="var(--rule)" vector-effect="non-scaling-stroke"/>`).join('');
+ return `<div class="activity-plot">
+  <div class="activity-axis" aria-hidden="true">${ticks.map(value=>`<span style="--position:${y(value)}%">${Number(value.toFixed(2))}</span>`).join('')}</div>
+  <div class="activity-graph" style="--activity-color:${color}" aria-hidden="true">
+   <svg viewBox="0 0 100 100" preserveAspectRatio="none">${guides}<path d="${path}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+   ${points}
+  </div>
+  ${dateAxis}
+ </div>`;
+}
+function activityTiles(days,records){
+ const periodDays=days.slice(-activityPeriod);
+ return activityMetrics.map(([name,unit,color,field,dec=0])=>{
+  const values=periodDays.map(day=>finite(records.get(day)?.[field]));
+  const latest=values.findLastIndex(Number.isFinite);
+  const heading=`<h3>${name}</h3><p class="activity-reading">${nums(values[latest],dec)||'—'} <small>${unit}</small></p>`;
+  const detail=latest<0?'':`<details class="activity-values"><summary>每日数值</summary><dl>${values.map((value,i)=>
+   `<div><dt><time datetime="${periodDays[i]}">${shortDate(periodDays[i])}</time></dt><dd>${nums(value,dec)||'—'}</dd></div>`).join('')}</dl></details>`;
+  return `<div class="activity-tile">${heading}${activityChart(periodDays,values,color,dec)}${detail}</div>`;
+ }).join('');
+}
+function dailyEnergy(days,energy){
+ const [yesterday,today]=days.slice(-2);
+ return '<dl class="daily-energy" aria-label="热量消耗">'+energyFields.map(([label,field],i)=>{
+  const row=energy[i];
+  const day=row?.day??today;
+  const prefix=day===today?'今日':day===yesterday?'昨日':
+   (day.slice(0,4)===today.slice(0,4)?shortDate(day):day.replaceAll('-','/'))+' ';
+  return `<div><dt>${prefix}${label}</dt><dd><span class="energy-value">${nums(row?.[field],0)||'—'}</span><span class="energy-unit">kcal</span></dd></div>`;
+ }).join('')+'</dl>';
+}
 const status = document.getElementById('healthStatus');
 const dashboard = document.getElementById('dashboard');
 const dayFormat = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
+const weekday = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Tokyo',weekday:'short'});
+const clock = new Intl.DateTimeFormat('ja-JP', {timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const updateClock = new Intl.DateTimeFormat('ja-JP', {
  timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
 });
-function recentDays(count){
+const finite = value => Number.isFinite(value) ? value : null;
+function recentDays(count=7){
  const parts=Object.fromEntries(dayFormat.formatToParts(new Date()).map(({type,value})=>[type,value]));
  const today=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day));
  return Array.from({length:count},(_,i)=>new Date(today+(i-count+1)*86400000).toISOString().slice(0,10));
 }
-function draw(records){
- const rows=validDays(records);
- const dayCount=rows.length;
- if(!dayCount){
-  dashboard.innerHTML='<section><div class="section-title"><h2>心脏健康</h2></div><p class="small health-empty">暂无符合条件的记录</p></section>';
-  return;
- }
- const dates=weekDateSlots(rows.map(row=>row.day));
- dashboard.innerHTML=`<section class="heart-section" style="--heart-days:${dayCount}">
-  <div class="section-title"><h2>心脏健康</h2><span class="secondary">最近 ${dayCount} 个有效日</span></div>
-  <div class="dates metric-grid"><span>日期</span><div class="slots">${dates}</div><span class="right">最新</span></div>
-  ${heartMetrics.map(metric=>showMetric(metric,rows,dates)).join('')}
- </section>`;
+function sleepScore(minutes,start,end){
+ const elapsed=(Date.parse(end)-Date.parse(start))/60000;
+ if(minutes<=0||!Number.isFinite(elapsed)||elapsed<=0)return null;
+ return Math.round(70*Math.min(minutes/480,1)+30*Math.min(minutes/elapsed,1));
+}
+function sleepSection(days,rows){
+ const sleep = rows.map(row=>row && Number.isFinite(row.sleep_minutes) ? {
+  minutes: row.sleep_minutes,
+  parts: [row.deep_minutes,row.core_minutes,row.rem_minutes,row.awake_minutes].map(finite),
+  times: [row.sleep_start,row.sleep_end].map(time=>time && Number.isFinite(Date.parse(time)) ? clock.format(new Date(time)) : '—'),
+  score: sleepScore(row.sleep_minutes,row.sleep_start,row.sleep_end)
+ } : null);
+ const index = sleep.findLastIndex(Boolean);
+ const recent = sleep[index];
+ const day = days[index];
+ const nights = sleep.filter(Boolean);
+ const max = Math.max(1,...nights.map(total));
+ const average = nights.length ? duration(nights.reduce((sum,n)=>sum+n.minutes,0)/nights.length) : '—';
+ const date = day ? `<time class="sleep-day" datetime="${day}">${day.replaceAll('-','/')} ${weekday.format(new Date(day+'T00:00:00Z'))}</time>` : '';
+ const scoreTitle = '参考分由睡眠时长（8h 为满分，70 分）和睡眠时长占记录区间的比例（30 分）计算';
+ const summary = recent
+  ? `<div class="summary"><div class="sleep-total"><span class="sleep-duration">${duration(recent.minutes)}</span><span class="sleep-score" title="${scoreTitle}">参考分 ${recent.score??'—'}</span></div><div class="times">入睡 ${recent.times[0]}<br>醒来 ${recent.times[1]}</div></div>`
+  : '<p class="times">暂无有效睡眠记录</p>';
+ const legend = stages.map(([name,color],i)=>`<div><i class="dot" style="--stage:${color}"></i>${name}<span class="stage-duration">${duration(recent?.parts[i])}</span></div>`).join('');
+ const history = sleep.map((night,i)=>`<div class="night">
+  <time datetime="${days[i]}">${shortDate(days[i])}</time>
+  ${night ? bar(night,100*total(night)/max)+`<span class="night-duration">${duration(night.minutes)}</span><span class="night-score">${night.score??'—'}</span>` : ''}
+ </div>`).join('');
+ return `<section class="sleep-section"><div class="section-title"><h2>睡眠管理</h2>${date}</div>
+  <div class="sleep">${summary}${recent?bar(recent):''}<div class="legend">${legend}</div>
+   <details><summary>最近 ${nights.length} 个有效睡眠日<span class="sleep-average">（平均 ${average}）</span></summary>
+    ${nights.length?`<div class="night night-heading"><span title="${scoreTitle}">参考分</span></div>`:''}${history}
+   </details>
+  </div></section>`;
+}
+function draw(calendarDays,records,energy){
+ const historyDays=records.map(row=>row.day);
+ const rows=records.slice(-7);
+ const days=rows.map(row=>row.day);
+ const dateSlots = weekDateSlots(days);
+ const byDay = new Map(records.map(row=>[row.day,row]));
+ const heartTrend=days.length?`<div class="dates metric-grid"><span>有效日</span><div class="slots">${dateSlots}</div><span class="right">最新</span></div>
+  ${heartMetrics.map(([label,unit,color,field,dec],i)=>
+   metric([label,unit,color,rows.map(row=>row[field]>0?finite(row[field]):null),dec],'values-heart-'+i,dateSlots)
+  ).join('')}`:
+  '<p class="small heart-empty">暂无有效心脏记录</p>';
+ dashboard.innerHTML=dailyEnergy(calendarDays,energy)+sleepSection(days,rows)+
+ `<section class="activity-section"><div class="section-title"><h2>日常活动</h2>
+  <div class="activity-periods" role="group" aria-label="日常活动趋势周期">${activityPeriods.map(period=>
+   `<button type="button" data-activity-period="${period}" aria-pressed="${period===activityPeriod}" aria-controls="activityTiles">近 ${period} 个有效日</button>`).join('')}</div>
+  </div><div class="activity-tiles" id="activityTiles">${activityTiles(historyDays,byDay)}</div></section>`+
+ `<section style="--heart-days:${Math.max(1,days.length)}"><div class="section-title"><h2>心脏健康</h2></div>${heartTrend}</section>`;
+ renderActivity=()=>{document.getElementById('activityTiles').innerHTML=activityTiles(historyDays,byDay);};
 }
 dashboard.addEventListener('click',event=>{
+ const periodButton=event.target.closest('[data-activity-period]');
+ if(periodButton){
+  const period=Number(periodButton.dataset.activityPeriod);
+  if(period===activityPeriod)return;
+  activityPeriod=period;
+  for(const option of dashboard.querySelectorAll('[data-activity-period]')){
+   option.setAttribute('aria-pressed',String(option===periodButton));
+  }
+  renderActivity();
+  return;
+ }
  const button=event.target.closest('.metric');
  if(!button)return;
  const detail=document.getElementById(button.getAttribute('aria-controls'));
  detail.hidden=!detail.hidden;
  button.setAttribute('aria-expanded',String(!detail.hidden));
 });
+async function loadEnergy(client,records){
+ if(!records.length)return [];
+ return Promise.all(energyFields.map(async ([,field])=>{
+  const recent=records.findLast(row=>Number.isFinite(row[field]));
+  if(recent)return recent;
+  const {data}=await validDayQuery(client,'day,'+field).lt('day',records[0].day)
+   .not(field,'is',null).order('day',{ascending:false}).limit(1);
+  return data?.[0];
+ }));
+}
 async function start(){
  const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm');
  const client=createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_PUBLISHABLE_KEY);
@@ -150,10 +264,10 @@ async function start(){
    return;
   }
   if(!background)status.textContent='正在读取健康记录…';
-  const days=recentDays(historyDays);
+  const days=recentDays(2);
   const today=days.at(-1);
   const [{data,error},{data:latest}]=await Promise.all([
-   client.from('health_daily').select(columns).gte('day',days[0]).lte('day',today).order('day'),
+   validDayQuery(client,healthColumns).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0]),
    checkedUpdate??latestUpdate()
   ]);
   if(id!==refreshId)return;
@@ -161,6 +275,9 @@ async function start(){
    if(!background)status.textContent='健康记录读取失败，请刷新页面重试';
    return;
   }
+  const records=[...data].reverse();
+  const energy=await loadEnergy(client,records);
+  if(id!==refreshId)return;
   refreshedDay=today;
   displayedUpdate=latest?.[0]?.updated_at??null;
   const updated=new Date(displayedUpdate??NaN);
@@ -170,9 +287,9 @@ async function start(){
    time.textContent=updateClock.format(updated);
    status.replaceChildren('Apple 健康 · 最后更新时间 ',time);
   }else{
-   status.textContent=data.length?'Apple 健康 · 最后更新时间 —':'等候 iPhone 上传健康数据';
+   status.textContent=records.length?'Apple 健康 · 最后更新时间 —':'等候 iPhone 上传健康数据';
   }
-  draw(data);
+  draw(days,records,energy);
  }
  client.auth.onAuthStateChange((event,session)=>{
   if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>refresh(session),0);
