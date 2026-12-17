@@ -9,8 +9,8 @@
   <title>BRAIN · 大脑启动</title>
   <script src="./theme.js?v=theme-fade"></script>
   <link rel="stylesheet" href="./style.css?v=site-nav">
-  <link rel="stylesheet" href="./brain.css?v=practice-records">
-  <script type="module" src="./brain.js?v=restored-drills"></script>
+  <link rel="stylesheet" href="./brain.css?v=round-detail">
+  <script type="module" src="./brain.js?v=round-detail"></script>
 </head>
 <body>
 <main class="brain-page">
@@ -159,6 +159,10 @@
       <div><dt>当前状态</dt><dd id="reportState"></dd></div>
       <div><dt>适合做</dt><dd id="reportTask"></dd></div>
     </dl>
+    <details id="reportDetails" class="report-details">
+      <summary>查看本轮依据</summary>
+      <div id="reportEvidence"></div>
+    </details>
   </section>
   <noscript>请启用 JavaScript 以开始练习。</noscript>
 </main>
