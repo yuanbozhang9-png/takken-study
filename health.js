@@ -1,4 +1,5 @@
 import {CONFIG} from './config.js';
+import {createSleepFeedback} from './health-feedback.js?v=sleep-feedback-v1';
 const stages=[['深度','var(--health-deep)'],['核心','var(--health-core)'],['REM','var(--health-rem)'],['清醒','var(--health-awake)']];
 const activityMetrics=[
   ['活动消耗热量','kcal','var(--health-chart-c)','active_kcal'],
@@ -160,6 +161,7 @@ function sleepSection(days,rows){
    <details><summary>最近 ${nights.length} 个有效睡眠日<span class="sleep-average">（平均 ${average}）</span></summary>
     ${nights.length?`<div class="night night-heading"><span title="${scoreTitle}">参考分</span></div>`:''}${history}
    </details>
+   <div id="sleepFeedback"></div>
   </div></section>`;
 }
 function draw(calendarDays,records,energy){
@@ -212,6 +214,7 @@ async function loadEnergy(client,records){
 async function start(){
  const {createClient}=await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm');
  const client=createClient(CONFIG.SUPABASE_URL,CONFIG.SUPABASE_PUBLISHABLE_KEY);
+ const feedback=createSleepFeedback(client,()=>recentDays(1)[0]);
  const pairing=document.getElementById('healthPairing');
  const pairButton=document.getElementById('healthPair');
  const token=document.getElementById('healthToken');
@@ -246,6 +249,7 @@ async function start(){
   const nextAccount=session?.user?.id??null;
   const background=checkedUpdate!==undefined&&nextAccount===accountId;
   if(nextAccount!==accountId){
+   feedback.reset();
    accountId=nextAccount;
    refreshedDay=undefined;
    displayedUpdate=null;
@@ -290,6 +294,7 @@ async function start(){
    status.textContent=records.length?'Apple 健康 · 最后更新时间 —':'等候 iPhone 上传健康数据';
   }
   draw(days,records,energy);
+  feedback.attach(document.getElementById('sleepFeedback'),accountId,recentDays(60));
  }
  client.auth.onAuthStateChange((event,session)=>{
   if(['INITIAL_SESSION','SIGNED_IN','SIGNED_OUT'].includes(event))setTimeout(()=>refresh(session),0);
