@@ -23,10 +23,13 @@ const healthColumns=[
  'day','sleep_minutes','sleep_start','sleep_end','deep_minutes','core_minutes','rem_minutes','awake_minutes',
  'resting_kcal',...activityMetrics.map(([, , , field])=>field),...heartFields
 ].join(',');
-// Existing activity/heart history keeps the original valid-day criteria.
-// Sleep has its own query and never depends on cardiac data being uploaded.
+// Keep the existing heart criteria. Sleep and activity have independent coverage.
 const validDayQuery=(client,columns)=>client.from('health_daily').select(columns)
  .gt('sleep_minutes',0).or(heartCoverage);
+const activityFields=activityMetrics.map(([, , ,field])=>field);
+const activityColumns=['day',...activityFields].join(',');
+const activityDayQuery=client=>client.from('health_daily').select(activityColumns)
+ .or(activityFields.map(field=>`${field}.not.is.null`).join(','));
 function duration(minutes){
  if(!Number.isFinite(minutes))return '—';
  const n=Math.round(minutes);
@@ -165,12 +168,12 @@ function sleepSection(days,rows){
    <div id="sleepFeedback"></div>
   </div></section>`;
 }
-function draw(calendarDays,records,energy,sleepRecords){
- const historyDays=records.map(row=>row.day);
+function draw(calendarDays,records,energy,sleepRecords,activityRecords){
+ const historyDays=activityRecords.map(row=>row.day);
  const rows=records.slice(-7);
  const days=rows.map(row=>row.day);
  const dateSlots = weekDateSlots(days);
- const byDay = new Map(records.map(row=>[row.day,row]));
+ const byDay = new Map(activityRecords.map(row=>[row.day,row]));
  const heartTrend=days.length?`<div class="dates metric-grid"><span>有效日</span><div class="slots">${dateSlots}</div><span class="right">最新</span></div>
   ${heartMetrics.map(([label,unit,color,field,dec],i)=>
    metric([label,unit,color,rows.map(row=>row[field]>0?finite(row[field]):null),dec],'values-heart-'+i,dateSlots)
@@ -271,19 +274,21 @@ async function start(){
   if(!background)status.textContent='正在读取健康记录…';
   const days=recentDays(2);
   const today=days.at(-1);
-  const [{data,error},{data:latest},{data:sleepData,error:sleepError}]=await Promise.all([
+  const [{data,error},{data:latest},{data:sleepData,error:sleepError},{data:activityData,error:activityError}]=await Promise.all([
    validDayQuery(client,healthColumns).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0]),
    checkedUpdate??latestUpdate(),
    client.from('health_daily').select('day,sleep_minutes,sleep_start,sleep_end,deep_minutes,core_minutes,rem_minutes,awake_minutes')
-    .gt('sleep_minutes',0).lte('day',today).order('day',{ascending:false}).limit(7)
+    .gt('sleep_minutes',0).lte('day',today).order('day',{ascending:false}).limit(7),
+   activityDayQuery(client).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0])
   ]);
   if(id!==refreshId)return;
-  if(error||sleepError){
+  if(error||sleepError||activityError){
    if(!background)status.textContent='健康记录读取失败，请刷新页面重试';
    return;
   }
   const records=[...data].reverse();
   const sleepRecords=[...sleepData].reverse();
+  const activityRecords=[...activityData].reverse();
   const energy=await loadEnergy(client,records);
   if(id!==refreshId)return;
   refreshedDay=today;
@@ -295,9 +300,9 @@ async function start(){
    time.textContent=updateClock.format(updated);
    status.replaceChildren('Apple 健康 · 最后更新时间 ',time);
   }else{
-   status.textContent=(records.length||sleepRecords.length)?'Apple 健康 · 最后更新时间 —':'等候 iPhone 上传健康数据';
+   status.textContent=(records.length||sleepRecords.length||activityRecords.length)?'Apple 健康 · 最后更新时间 —':'等候 iPhone 上传健康数据';
   }
-  draw(days,records,energy,sleepRecords);
+  draw(days,records,energy,sleepRecords,activityRecords);
   feedback.attach(document.getElementById('sleepFeedback'),accountId,recentDays(60));
  }
  client.auth.onAuthStateChange((event,session)=>{
