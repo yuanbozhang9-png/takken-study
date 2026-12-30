@@ -25,7 +25,7 @@ const healthColumns=[
 ].join(',');
 // Keep the existing heart criteria. Sleep and activity have independent coverage.
 const validDayQuery=(client,columns)=>client.from('health_daily').select(columns)
- .gt('sleep_minutes',0).or(heartCoverage);
+ .or(heartFields.map(field=>`${field}.gt.0`).join(','));
 const activityFields=activityMetrics.map(([, , ,field])=>field);
 const activityColumns=['day',...activityFields].join(',');
 const activityDayQuery=client=>client.from('health_daily').select(activityColumns)
@@ -65,6 +65,7 @@ const shortDate=day=>day.slice(5).replace('-','/');
 const activityPeriods=[30,7];
 let activityPeriod=activityPeriods[0];
 let renderActivity;
+let distanceSyncState=null;
 function activityChart(days,values,color,dec){
  if(!days.length)return '<div class="activity-plot"><p class="activity-empty">暂无有效记录</p></div>';
  const present=values.filter(Number.isFinite);
@@ -102,7 +103,9 @@ function activityTiles(days,records){
  return activityMetrics.map(([name,unit,color,field,dec=0])=>{
   const values=periodDays.map(day=>finite(records.get(day)?.[field]));
   const latest=values.findLastIndex(Number.isFinite);
-  const heading=`<h3>${name}</h3><p class="activity-reading">${nums(values[latest],dec)||'—'} <small>${unit}</small></p>`;
+  const dateLabel=latest>=0?shortDate(periodDays[latest]):'—';
+  const distanceStamp=field==='walking_running_km'?'<p class="distance-sync-note">数据 '+dateLabel+' · '+(distanceSyncState?.last_published_at?'入图 '+updateClock.format(new Date(distanceSyncState.last_published_at)):'V20 尚未确认')+(distanceSyncState?.last_status==='failed'?' · 本次未更新':'')+'</p>':'';
+  const heading=`<h3>${name}</h3><p class="activity-reading">${nums(values[latest],dec)||'—'} <small>${unit}</small></p>${distanceStamp}`;
   const detail=latest<0?'':`<details class="activity-values"><summary>每日数值</summary><dl>${values.map((value,i)=>
    `<div><dt><time datetime="${periodDays[i]}">${shortDate(periodDays[i])}</time></dt><dd>${nums(value,dec)||'—'}</dd></div>`).join('')}</dl></details>`;
   return `<div class="activity-tile">${heading}${activityChart(periodDays,values,color,dec)}${detail}</div>`;
@@ -205,12 +208,9 @@ dashboard.addEventListener('click',event=>{
  detail.hidden=!detail.hidden;
  button.setAttribute('aria-expanded',String(!detail.hidden));
 });
-async function loadEnergy(client,records){
- if(!records.length)return [];
+async function loadEnergy(client,today){
  return Promise.all(energyFields.map(async ([,field])=>{
-  const recent=records.findLast(row=>Number.isFinite(row[field]));
-  if(recent)return recent;
-  const {data}=await validDayQuery(client,'day,'+field).lt('day',records[0].day)
+  const {data}=await client.from('health_daily').select('day,'+field).lte('day',today)
    .not(field,'is',null).order('day',{ascending:false}).limit(1);
   return data?.[0];
  }));
@@ -227,9 +227,32 @@ async function start(){
  let refreshId=0;
  let refreshedDay;
  let displayedUpdate=null;
+ let displayedSyncSignature=null;
  let checking=false;
  const latestUpdate=()=>client.from('health_daily').select('updated_at').not('updated_at','is',null)
   .order('updated_at',{ascending:false}).limit(1);
+ const latestSync=()=>client.from('health_v20_state').select('metric,last_attempt_at,last_saved_at,last_published_at,through_at,last_status,received_count,new_count,published_days,detail').order('metric');
+ const syncSignature=r=>JSON.stringify(r?.data??[]);
+ const syncPanel=document.getElementById('healthSyncStatus');
+ const syncLabels={sleep:'睡眠',active:'活动消耗热量',resting_energy:'静息消耗热量',stand:'站立时间',exercise:'锻炼时间',distance:'步行＋跑步距离',resting_heart:'静息心率',heart:'全天及睡眠心率',walking_heart:'步行平均心率',hrv:'心率变异性 HRV',vo2:'心肺适能',respiratory:'睡眠呼吸频率'};
+ function renderSyncState(result){
+  syncPanel.hidden=false;
+  const list=document.getElementById('healthSyncItems'),summary=document.getElementById('healthSyncSummary');
+  list.replaceChildren();
+  if(result?.error){summary.textContent='同步状态暂时读取失败';return;}
+  const map=new Map((result?.data??[]).map(r=>[r.metric,r]));
+  distanceSyncState=map.get('distance')??null;
+  const states=[...map.values()].filter(r=>r.last_attempt_at);
+  if(!states.length){summary.textContent='V20 同步状态 · 尚未运行新版';}
+  else {const bad=states.filter(x=>x.last_status!=='saved').length;summary.textContent='V20 同步状态 · '+(bad?bad+' 项未更新或无数据':states.length+' 项已确认');}
+  for(const [key,label] of Object.entries(syncLabels)){
+   const r=map.get(key),item=document.createElement('div'),head=document.createElement('dt'),body=document.createElement('dd');head.textContent=label;
+   const state=r?.last_status??'pending';const caption=({saved:'已更新',stored_not_published:'原始数据已保存，图表未更新',no_samples:'未读到新数据',failed:'本次未更新',pending:'尚未同步'})[state]??state;
+   const last=r?.last_published_at?updateClock.format(new Date(r.last_published_at)):'尚未确认';
+   body.textContent=caption+' · 最后入图 '+last+(r?.last_attempt_at?' · 读取 '+r.received_count+' 条':'')+(r?.detail?' · '+r.detail:'');
+   item.append(head,body);list.append(item);
+  }
+ }
  pairButton.addEventListener('click',async()=>{
   const owner=accountId;
   if(!owner)return;
@@ -248,7 +271,7 @@ async function start(){
    if(accountId===owner)pairStatus.textContent='生成失败，请重试。';
   }finally{pairButton.disabled=false;}
  });
- async function refresh(session,checkedUpdate){
+ async function refresh(session,checkedUpdate,checkedSync){
   const id=++refreshId;
   const nextAccount=session?.user?.id??null;
   const background=checkedUpdate!==undefined&&nextAccount===accountId;
@@ -257,11 +280,14 @@ async function start(){
    accountId=nextAccount;
    refreshedDay=undefined;
    displayedUpdate=null;
+   displayedSyncSignature=null;
+   distanceSyncState=null;
    token.value='';
    token.hidden=true;
    pairStatus.textContent='';
   }
   pairing.hidden=!accountId;
+  syncPanel.hidden=!accountId;
   if(!background)dashboard.replaceChildren();
   if(!session){
    status.replaceChildren('请先在 ');
@@ -274,12 +300,13 @@ async function start(){
   if(!background)status.textContent='正在读取健康记录…';
   const days=recentDays(2);
   const today=days.at(-1);
-  const [{data,error},{data:latest},{data:sleepData,error:sleepError},{data:activityData,error:activityError}]=await Promise.all([
+  const [{data,error},{data:latest},{data:sleepData,error:sleepError},{data:activityData,error:activityError},syncResult]=await Promise.all([
    validDayQuery(client,healthColumns).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0]),
    checkedUpdate??latestUpdate(),
    client.from('health_daily').select('day,sleep_minutes,sleep_start,sleep_end,deep_minutes,core_minutes,rem_minutes,awake_minutes')
     .gt('sleep_minutes',0).lte('day',today).order('day',{ascending:false}).limit(7),
-   activityDayQuery(client).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0])
+   activityDayQuery(client).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0]),
+   checkedSync??latestSync()
   ]);
   if(id!==refreshId)return;
   if(error||sleepError||activityError){
@@ -289,10 +316,12 @@ async function start(){
   const records=[...data].reverse();
   const sleepRecords=[...sleepData].reverse();
   const activityRecords=[...activityData].reverse();
-  const energy=await loadEnergy(client,records);
+  const energy=await loadEnergy(client,today);
   if(id!==refreshId)return;
   refreshedDay=today;
   displayedUpdate=latest?.[0]?.updated_at??null;
+  displayedSyncSignature=syncSignature(syncResult);
+  renderSyncState(syncResult);
   const updated=new Date(displayedUpdate??NaN);
   if(Number.isFinite(updated.getTime())){
    const time=document.createElement('time');
@@ -316,11 +345,11 @@ async function start(){
    const {data}=await client.auth.getSession();
    const session=data?.session;
    if(id!==refreshId||session?.user?.id!==accountId||document.hidden)return;
-   const latest=await latestUpdate();
+   const [latest,syncResult]=await Promise.all([latestUpdate(),latestSync()]);
    if(id!==refreshId||latest.error||document.hidden)return;
    const timestamp=latest.data?.[0]?.updated_at??null;
-   if(timestamp===displayedUpdate&&recentDays(1)[0]===refreshedDay)return;
-   await refresh(session,latest);
+   if(timestamp===displayedUpdate&&recentDays(1)[0]===refreshedDay&&syncSignature(syncResult)===displayedSyncSignature&&!syncResult.error)return;
+   await refresh(session,latest,syncResult);
   }catch{
    // The next visible check can retry a transient network failure.
   }finally{

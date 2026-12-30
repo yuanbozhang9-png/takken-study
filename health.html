@@ -8,8 +8,8 @@
 <title>HEALTH</title>
 <script src="./theme.js?v=theme-fade"></script>
 <link rel="stylesheet" href="./style.css?v=shared-status">
-<link rel="stylesheet" href="./health.css?v=sleep-feedback-v1">
-<script type="module" src="./health.js?v=activity-independent-v1"></script>
+<link rel="stylesheet" href="./health.css?v=health-v20-sync">
+<script type="module" src="./health.js?v=health-v20-sync"></script>
 </head>
 <body><main class="health-page">
 <nav class="site-nav" aria-label="主导航">
@@ -21,6 +21,7 @@
     夜间模式<span class="theme-switch" aria-hidden="true"></span>
   </button></div></header>
 <div id="dashboard"></div>
+<details id="healthSyncStatus" hidden><summary id="healthSyncSummary">V20 同步状态</summary><dl id="healthSyncItems"></dl></details>
 <details id="healthPairing" hidden>
 <summary>绑定 iPhone 快捷指令</summary>
 <p class="small">生成后，旧同步凭证会失效。请把新凭证填入 iPhone 快捷指令。</p>

@@ -248,3 +248,11 @@ summary{cursor:pointer;font-size:12px;padding:7px 0;border-top:1px solid var(--r
 .sf-bin-score{display:flex;align-items:center;gap:7px}.sf-score-track{flex:1;min-width:0}.sf-bin-score span{min-width:25px;text-align:right}
 .sf-best{color:var(--health-chart-c)}.sf-empty{padding:8px 0;color:var(--subtle);font-size:12px}
 @media(max-width:410px){.sf-ratings button{font-size:11px}.sf-value{font-size:20px}.sf-recent>div{font-size:10px}}
+
+/* V20: per-metric data acknowledgement, kept collapsible. */
+#healthSyncStatus{border-top:1px solid var(--rule);padding:1rem 0;color:var(--muted,inherit)}
+#healthSyncItems{margin:.7rem 0 0;display:grid;gap:.5rem;font-size:.85rem;line-height:1.55}
+#healthSyncItems div{display:grid;grid-template-columns:minmax(6.5rem,1fr) 2fr;gap:.7rem;border-bottom:1px solid var(--rule);padding:.35rem 0}
+#healthSyncItems dt{font-weight:500}#healthSyncItems dd{margin:0;overflow-wrap:anywhere}
+
+.distance-sync-note{font-size:.72rem;line-height:1.4;margin:.2rem 0 .3rem;color:var(--health-muted,var(--muted,inherit));overflow-wrap:anywhere}
