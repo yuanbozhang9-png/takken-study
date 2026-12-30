@@ -247,7 +247,12 @@ async function start(){
   const labels={saved:'已更新',partial:'部分更新',stored:'已暂存',skipped:'已跳过',empty:'无有效记录',failed:'未保存',pending:'未收到'};
   const keys=Object.keys(syncLabels),result=run.results??{};
   const received=keys.filter(k=>result[k]?.last_attempt_at).length;
-  const saved=keys.filter(k=>result[k]?.status==='saved').length;
+  const runDay=new Date(Date.parse(run.clicked_at)+run.offset_min*60000).toISOString().slice(0,10);
+  const written=r=>['saved','partial'].includes(r?.status)&&Array.isArray(r.dates)&&r.dates.length>0;
+  const current=r=>written(r)&&r.dates.includes(runDay);
+  const priorOnly=r=>written(r)&&!current(r);
+  const updated=keys.filter(k=>current(result[k])).length;
+  const yesterday=keys.filter(k=>priorOnly(result[k])).length;
   const failed=keys.filter(k=>result[k]?.status==='failed').length;
   const stamp=t=>updateClock.format(new Date(t));
   const seconds=ms=>(ms/1000).toFixed(1)+' 秒';
@@ -263,11 +268,12 @@ async function start(){
   }
   const elapsed=Date.parse(run.finished_at)-Date.parse(run.clicked_at);
   const local=keys.reduce((total,k)=>total+(result[k]?.read_ms??0)+(result[k]?.pack_ms??0),0);
-  const stage=run.finished_at?'完整更新 '+saved+'/12':'已收到 '+received+'/12，尚未结束';
+  const stage=run.finished_at?shortDate(runDay)+' 已写入 '+updated+'/12':'已收到 '+received+'/12，尚未结束';
   summary.textContent='V21 同步状态 · '+stage+(failed?' · '+failed+' 项失败':'');
   const z=Math.abs(run.offset_min);
   const zone='UTC'+(run.offset_min<0?'−':'+')+Math.floor(z/60)+':'+String(z%60).padStart(2,'0');
   line('本次同步',[stamp(run.clicked_at)+' 开始 · '+zone,(run.finished_at?'服务器已生成报告':'未收到结束报告')+(received<12?' · '+(12-received)+' 项未收到':'')]);
+  if(yesterday)line('仅更新前一天',[keys.filter(k=>priorOnly(result[k])).map(k=>syncLabels[k]).join('、')]);
   if(received)line('用时',[elapsed>=local?'从点击到确认约 '+seconds(elapsed):'最近回执 '+stamp(run.updated_at),'已收项目采集和整理 '+seconds(local)]);
   const priority=k=>({failed:0,partial:1,pending:2,stored:3,empty:4,skipped:5,saved:6})[result[k]?.status??'pending'];
   for(const key of keys.sort((a,b)=>priority(a)-priority(b))){
@@ -275,9 +281,12 @@ async function start(){
    const r=result[key]??{},state=r.status??'pending';
    const dates=Array.isArray(r.dates)?r.dates.map(shortDate).join('、'):'';
    const origin=r.selected==='phone'?'采用手机':r.selected==='watch'?'采用手表':'';
-   const progress=[[labels[state]??'待核实',dates,origin].filter(Boolean).join(' · ')];
+   const caption=priorOnly(r)?'仅更新前一天':labels[state]??'待核实';
+   const progress=[[caption,dates,origin].filter(Boolean).join(' · ')];
    if(state!=='saved'&&r.detail)progress.push(r.detail);
+   if(key==='heart'&&r.average_dates?.length)progress.push('全天平均 '+r.average_dates.map(shortDate).join('、'));
    if(key==='heart'&&r.sleep_dates?.length)progress.push('匹配睡眠 '+r.sleep_dates.map(shortDate).join('、'));
+   if(key==='distance'&&r.scaled)progress.push(r.scaled+' 条按数值所附单位换算');
    if(Number.isFinite(r.read_ms)){
     const unit=['active','stand','exercise','resting_energy'].includes(key)?' 条日汇总':' 条';
     progress.push('读 '+r.received+unit+' '+seconds(r.read_ms)+' · 整理 '+seconds(r.pack_ms));
