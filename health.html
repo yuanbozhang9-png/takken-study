@@ -8,8 +8,8 @@
 <title>HEALTH</title>
 <script src="./theme.js?v=theme-fade"></script>
 <link rel="stylesheet" href="./style.css?v=shared-status">
-<link rel="stylesheet" href="./health.css?v=health-v20-sync">
-<script type="module" src="./health.js?v=health-v20-sync"></script>
+<link rel="stylesheet" href="./health.css?v=health-v21-1">
+<script type="module" src="./health.js?v=health-v21-1"></script>
 </head>
 <body><main class="health-page">
 <nav class="site-nav" aria-label="主导航">
@@ -21,10 +21,10 @@
     夜间模式<span class="theme-switch" aria-hidden="true"></span>
   </button></div></header>
 <div id="dashboard"></div>
-<details id="healthSyncStatus" hidden><summary id="healthSyncSummary">V20 同步状态</summary><dl id="healthSyncItems"></dl></details>
+<details id="healthSyncStatus" hidden><summary id="healthSyncSummary">同步状态</summary><dl id="healthSyncItems"></dl></details>
 <details id="healthPairing" hidden>
 <summary>绑定 iPhone 快捷指令</summary>
-<p class="small">生成后，旧同步凭证会失效。请把新凭证填入 iPhone 快捷指令。</p>
+<p class="small">升级快捷指令时可沿用原凭证。重新生成会使旧凭证失效。</p>
 <button class="btn secondary" type="button" id="healthPair">生成同步凭证</button>
 <input id="healthToken" aria-label="同步凭证" type="text" readonly autocomplete="off" hidden>
 <p class="small" id="healthPairStatus" role="status"></p>

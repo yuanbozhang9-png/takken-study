@@ -256,3 +256,8 @@ summary{cursor:pointer;font-size:12px;padding:7px 0;border-top:1px solid var(--r
 #healthSyncItems dt{font-weight:500}#healthSyncItems dd{margin:0;overflow-wrap:anywhere}
 
 .distance-sync-note{font-size:.72rem;line-height:1.4;margin:.2rem 0 .3rem;color:var(--health-muted,var(--muted,inherit));overflow-wrap:anywhere}
+#healthSyncItems [data-state] dt,#healthSyncItems dd span:first-child{color:var(--text)}
+#healthSyncItems dd span{display:block;font-variant-numeric:tabular-nums;text-wrap:pretty}
+#healthSyncItems dd span+span{font-size:.77rem}
+#healthSyncItems [data-state="failed"] dd span:first-child{color:var(--error)}
+#healthSyncItems [data-state] {grid-template-columns:minmax(6.5rem,1fr) 2.25fr;gap:.45rem}

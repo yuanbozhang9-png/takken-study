@@ -104,7 +104,10 @@ function activityTiles(days,records){
   const values=periodDays.map(day=>finite(records.get(day)?.[field]));
   const latest=values.findLastIndex(Number.isFinite);
   const dateLabel=latest>=0?shortDate(periodDays[latest]):'—';
-  const distanceStamp=field==='walking_running_km'?'<p class="distance-sync-note">数据 '+dateLabel+' · '+(distanceSyncState?.last_published_at?'入图 '+updateClock.format(new Date(distanceSyncState.last_published_at)):'V20 尚未确认')+(distanceSyncState?.last_status==='failed'?' · 本次未更新':'')+'</p>':'';
+  const stamp=distanceSyncState;
+  const source=stamp?.dates?.at(-1)===periodDays[latest]?(stamp?.selected==='phone'?' · 手机':stamp?.selected==='watch'?' · 手表':''):'';
+  const notice=({failed:' · 更新失败',pending:' · 本次未收到',empty:' · 无新记录',partial:' · 部分更新',stored:' · 暂存',skipped:' · 跳过'})[stamp?.last_status]??'';
+  const distanceStamp=field==='walking_running_km'?'<p class="distance-sync-note">数据 '+dateLabel+source+' · '+(stamp?.last_published_at?'上次写入 '+updateClock.format(new Date(stamp.last_published_at)):'尚未确认')+notice+'</p>':'';
   const heading=`<h3>${name}</h3><p class="activity-reading">${nums(values[latest],dec)||'—'} <small>${unit}</small></p>${distanceStamp}`;
   const detail=latest<0?'':`<details class="activity-values"><summary>每日数值</summary><dl>${values.map((value,i)=>
    `<div><dt><time datetime="${periodDays[i]}">${shortDate(periodDays[i])}</time></dt><dd>${nums(value,dec)||'—'}</dd></div>`).join('')}</dl></details>`;
@@ -123,16 +126,17 @@ function dailyEnergy(days,energy){
 }
 const status = document.getElementById('healthStatus');
 const dashboard = document.getElementById('dashboard');
-const dayFormat = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
-const weekday = new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Tokyo',weekday:'short'});
-const clock = new Intl.DateTimeFormat('ja-JP', {timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-const updateClock = new Intl.DateTimeFormat('ja-JP', {
- timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
-});
+// V21 groups records on the calendar of the phone that started the run.
+let dashboardOffset=540;
+const weekday = new Intl.DateTimeFormat('zh-CN',{timeZone:'UTC',weekday:'short'});
+function phoneClock(options={}){
+ const fmt=new Intl.DateTimeFormat('ja-JP',{timeZone:'UTC',hour:'2-digit',minute:'2-digit',hourCycle:'h23',...options});
+ return {format:d=>fmt.format(new Date(d.getTime()+dashboardOffset*60000))};
+}
+const clock=phoneClock(),updateClock=phoneClock({month:'numeric',day:'numeric'});
 const finite = value => Number.isFinite(value) ? value : null;
 function recentDays(count=7){
- const parts=Object.fromEntries(dayFormat.formatToParts(new Date()).map(({type,value})=>[type,value]));
- const today=Date.UTC(Number(parts.year),Number(parts.month)-1,Number(parts.day));
+ const today=Math.floor((Date.now()+dashboardOffset*60000)/86400000)*86400000;
  return Array.from({length:count},(_,i)=>new Date(today+(i-count+1)*86400000).toISOString().slice(0,10));
 }
 function sleepScore(minutes,start,end){
@@ -231,21 +235,73 @@ async function start(){
  let checking=false;
  const latestUpdate=()=>client.from('health_daily').select('updated_at').not('updated_at','is',null)
   .order('updated_at',{ascending:false}).limit(1);
- const latestSync=()=>client.from('health_v20_state').select('metric,last_attempt_at,last_saved_at,last_published_at,through_at,last_status,received_count,new_count,published_days,detail').order('metric');
- const syncSignature=r=>JSON.stringify(r?.data??[]);
+ const latestSync=async()=>{
+  const latest=await client.from('health_v21_status').select('clicked_at,received_at,offset_min,updated_at,finished_at,results').limit(1);
+  if(latest.error||latest.data?.length)return {...latest,v21:true};
+  return client.from('health_v20_state').select('metric,last_attempt_at,last_saved_at,last_published_at,through_at,last_status,received_count,new_count,published_days,detail').order('metric');
+ };
+ const syncSignature=r=>JSON.stringify([!!r?.error,!!r?.v21,r?.data??[]]);
  const syncPanel=document.getElementById('healthSyncStatus');
  const syncLabels={sleep:'睡眠',active:'活动消耗热量',resting_energy:'静息消耗热量',stand:'站立时间',exercise:'锻炼时间',distance:'步行＋跑步距离',resting_heart:'静息心率',heart:'全天及睡眠心率',walking_heart:'步行平均心率',hrv:'心率变异性 HRV',vo2:'心肺适能',respiratory:'睡眠呼吸频率'};
+ function renderV21(run,list,summary){
+  const labels={saved:'已更新',partial:'部分更新',stored:'已暂存',skipped:'已跳过',empty:'无有效记录',failed:'未保存',pending:'未收到'};
+  const keys=Object.keys(syncLabels),result=run.results??{};
+  const received=keys.filter(k=>result[k]?.last_attempt_at).length;
+  const saved=keys.filter(k=>result[k]?.status==='saved').length;
+  const failed=keys.filter(k=>result[k]?.status==='failed').length;
+  const stamp=t=>updateClock.format(new Date(t));
+  const seconds=ms=>(ms/1000).toFixed(1)+' 秒';
+  function line(label,values,state=''){
+   const item=document.createElement('div'),head=document.createElement('dt'),body=document.createElement('dd');
+   head.textContent=label;
+   item.dataset.state=state;
+   for(const value of values.filter(Boolean)){
+    const row=document.createElement('span');
+    row.textContent=value;body.append(row);
+   }
+   item.append(head,body);list.append(item);
+  }
+  const elapsed=Date.parse(run.finished_at)-Date.parse(run.clicked_at);
+  const local=keys.reduce((total,k)=>total+(result[k]?.read_ms??0)+(result[k]?.pack_ms??0),0);
+  const stage=run.finished_at?'完整更新 '+saved+'/12':'已收到 '+received+'/12，尚未结束';
+  summary.textContent='V21 同步状态 · '+stage+(failed?' · '+failed+' 项失败':'');
+  const z=Math.abs(run.offset_min);
+  const zone='UTC'+(run.offset_min<0?'−':'+')+Math.floor(z/60)+':'+String(z%60).padStart(2,'0');
+  line('本次同步',[stamp(run.clicked_at)+' 开始 · '+zone,(run.finished_at?'服务器已生成报告':'未收到结束报告')+(received<12?' · '+(12-received)+' 项未收到':'')]);
+  if(received)line('用时',[elapsed>=local?'从点击到确认约 '+seconds(elapsed):'最近回执 '+stamp(run.updated_at),'已收项目采集和整理 '+seconds(local)]);
+  const priority=k=>({failed:0,partial:1,pending:2,stored:3,empty:4,skipped:5,saved:6})[result[k]?.status??'pending'];
+  for(const key of keys.sort((a,b)=>priority(a)-priority(b))){
+   const label=syncLabels[key];
+   const r=result[key]??{},state=r.status??'pending';
+   const dates=Array.isArray(r.dates)?r.dates.map(shortDate).join('、'):'';
+   const origin=r.selected==='phone'?'采用手机':r.selected==='watch'?'采用手表':'';
+   const progress=[[labels[state]??'待核实',dates,origin].filter(Boolean).join(' · ')];
+   if(state!=='saved'&&r.detail)progress.push(r.detail);
+   if(key==='heart'&&r.sleep_dates?.length)progress.push('匹配睡眠 '+r.sleep_dates.map(shortDate).join('、'));
+   if(Number.isFinite(r.read_ms)){
+    const unit=['active','stand','exercise','resting_energy'].includes(key)?' 条日汇总':' 条';
+    progress.push('读 '+r.received+unit+' '+seconds(r.read_ms)+' · 整理 '+seconds(r.pack_ms));
+   }
+   if(Number.isFinite(r.window_hours))progress.push('查询近 '+r.window_hours+' 小时'+(Number.isFinite(r.new_count)?' · 新增 '+r.new_count+' 条':''));
+   if(state!=='saved'&&r.last_published_at)progress.push('上次写入 '+stamp(r.last_published_at));
+   line(label,progress,state);
+  }
+  const d=result.distance??{};
+  distanceSyncState={...d,last_status:d.status??'pending'};
+ }
  function renderSyncState(result){
   if(!syncPanel)return;
   syncPanel.hidden=false;
   const list=document.getElementById('healthSyncItems'),summary=document.getElementById('healthSyncSummary');
   list.replaceChildren();
+  distanceSyncState=null;
   if(result?.error){summary.textContent='同步状态暂时读取失败';return;}
+  if(result?.v21){renderV21(result.data[0],list,summary);return;}
   const map=new Map((result?.data??[]).map(r=>[r.metric,r]));
   distanceSyncState=map.get('distance')??null;
   const states=[...map.values()].filter(r=>r.last_attempt_at);
-  if(!states.length){summary.textContent='V20 同步状态 · 尚未运行新版';}
-  else {const bad=states.filter(x=>x.last_status!=='saved').length;summary.textContent='V20 同步状态 · '+(bad?bad+' 项未更新或无数据':states.length+' 项已确认');}
+  const count=states.filter(x=>x.last_status==='saved').length;
+  summary.textContent='V21 尚未收到同步'+(states.length?' · 旧版已确认 '+count+'/12':'');
   for(const [key,label] of Object.entries(syncLabels)){
    const r=map.get(key),item=document.createElement('div'),head=document.createElement('dt'),body=document.createElement('dd');head.textContent=label;
    const state=r?.last_status??'pending';const caption=({saved:'已更新',stored_not_published:'原始数据已保存，图表未更新',no_samples:'未读到新数据',failed:'本次未更新',pending:'尚未同步'})[state]??state;
@@ -283,6 +339,9 @@ async function start(){
    displayedUpdate=null;
    displayedSyncSignature=null;
    distanceSyncState=null;
+   dashboardOffset=540;
+   document.getElementById('healthSyncItems')?.replaceChildren();
+   document.getElementById('healthSyncSummary').textContent='同步状态';
    token.value='';
    token.hidden=true;
    pairStatus.textContent='';
@@ -299,15 +358,19 @@ async function start(){
    return;
   }
   if(!background)status.textContent='正在读取健康记录…';
+  const syncResult=checkedSync??await latestSync();
+  if(id!==refreshId)return;
+  const z=syncResult.v21?syncResult.data?.[0]?.offset_min:540;
+  if(Number.isInteger(z)&&Math.abs(z)<=840)dashboardOffset=z;
+  renderSyncState(syncResult);
   const days=recentDays(2);
   const today=days.at(-1);
-  const [{data,error},{data:latest},{data:sleepData,error:sleepError},{data:activityData,error:activityError},syncResult]=await Promise.all([
+  const [{data,error},{data:latest},{data:sleepData,error:sleepError},{data:activityData,error:activityError}]=await Promise.all([
    validDayQuery(client,healthColumns).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0]),
    checkedUpdate??latestUpdate(),
    client.from('health_daily').select('day,sleep_minutes,sleep_start,sleep_end,deep_minutes,core_minutes,rem_minutes,awake_minutes')
     .gt('sleep_minutes',0).lte('day',today).order('day',{ascending:false}).limit(7),
-   activityDayQuery(client).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0]),
-   checkedSync??latestSync()
+   activityDayQuery(client).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0])
   ]);
   if(id!==refreshId)return;
   if(error||sleepError||activityError){
@@ -322,7 +385,6 @@ async function start(){
   refreshedDay=today;
   displayedUpdate=latest?.[0]?.updated_at??null;
   displayedSyncSignature=syncSignature(syncResult);
-  renderSyncState(syncResult);
   const updated=new Date(displayedUpdate??NaN);
   if(Number.isFinite(updated.getTime())){
    const time=document.createElement('time');
