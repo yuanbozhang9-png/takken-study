@@ -236,6 +236,7 @@ async function start(){
  const syncPanel=document.getElementById('healthSyncStatus');
  const syncLabels={sleep:'睡眠',active:'活动消耗热量',resting_energy:'静息消耗热量',stand:'站立时间',exercise:'锻炼时间',distance:'步行＋跑步距离',resting_heart:'静息心率',heart:'全天及睡眠心率',walking_heart:'步行平均心率',hrv:'心率变异性 HRV',vo2:'心肺适能',respiratory:'睡眠呼吸频率'};
  function renderSyncState(result){
+  if(!syncPanel)return;
   syncPanel.hidden=false;
   const list=document.getElementById('healthSyncItems'),summary=document.getElementById('healthSyncSummary');
   list.replaceChildren();
@@ -287,7 +288,7 @@ async function start(){
    pairStatus.textContent='';
   }
   pairing.hidden=!accountId;
-  syncPanel.hidden=!accountId;
+  if(syncPanel)syncPanel.hidden=!accountId;
   if(!background)dashboard.replaceChildren();
   if(!session){
    status.replaceChildren('请先在 ');
