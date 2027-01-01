@@ -15,21 +15,33 @@ const heartMetrics=[
   ['心率变异性 HRV','ms','var(--health-chart-sage)','hrv_ms']
 ];
 const energyFields=[['活动消耗','active_kcal'],['静息消耗','resting_kcal']];
-const heartFields=heartMetrics.map(([, , , field])=>field);
-const heartCoverage=heartFields.flatMap((field,i)=>heartFields.slice(i+1).map(other=>
- `and(${field}.gt.0,${other}.gt.0)`
-)).join(',');
-const healthColumns=[
- 'day','sleep_minutes','sleep_start','sleep_end','deep_minutes','core_minutes','rem_minutes','awake_minutes',
- 'resting_kcal',...activityMetrics.map(([, , , field])=>field),...heartFields
-].join(',');
-// Keep the existing heart criteria. Sleep and activity have independent coverage.
-const validDayQuery=(client,columns)=>client.from('health_daily').select(columns)
- .or(heartFields.map(field=>`${field}.gt.0`).join(','));
-const activityFields=activityMetrics.map(([, , ,field])=>field);
-const activityColumns=['day',...activityFields].join(',');
-const activityDayQuery=client=>client.from('health_daily').select(activityColumns)
- .or(activityFields.map(field=>`${field}.not.is.null`).join(','));
+const heartPeriod=7;
+const activityPeriods=[30,7];
+// Read the common case together. A sparse metric can reach further back
+// independently, without loading every intervening day or changing any totals.
+async function loadTrends(client,today){
+ const fields=[...heartMetrics,...activityMetrics].map(([, , ,field])=>field);
+ const batch=activityPeriods[0]*2;
+ const {data,error}=await client.from('health_daily').select(['day',...fields].join(','))
+  .lte('day',today).order('day',{ascending:false}).limit(batch);
+ if(error)return {error};
+ const series={};
+ const errors=await Promise.all(fields.map(async field=>{
+  const heart=heartMetrics.some(m=>m[3]===field);
+  const count=heart?heartPeriod:activityPeriods[0];
+  const valid=row=>Number.isFinite(row[field])&&(heart?row[field]>0:row[field]>=0);
+  const rows=data.filter(valid).slice(0,count);
+  if(rows.length<count&&data.length===batch){
+   const query=client.from('health_daily').select('day,'+field).lt('day',data.at(-1).day);
+   const older=await (heart?query.gt(field,0):query.gte(field,0))
+    .order('day',{ascending:false}).limit(count-rows.length);
+   if(older.error)return older.error;
+   rows.push(...older.data.filter(valid));
+  }
+  series[field]=rows.reverse();
+ }));
+ return {series,error:errors.find(Boolean)};
+}
 function duration(minutes){
  if(!Number.isFinite(minutes))return '—';
  const n=Math.round(minutes);
@@ -49,9 +61,17 @@ function spark(data,color){
  return '<svg class="chart" viewBox="0 0 210 30" preserveAspectRatio="none" aria-hidden="true">'+data.map((_,i)=>'<path d="M'+x(i)+' 1v28" stroke="var(--rule)" stroke-width=".7" vector-effect="non-scaling-stroke"/>').join('')+'<path d="'+path+'" stroke="'+color+'" stroke-width="1.45" vector-effect="non-scaling-stroke" fill="none"/>'+data.map((v,i)=>{if(v===null)return '';const [x,y]=point(i,v);return '<circle cx="'+x+'" cy="'+y+'" r="'+(i===last?2.8:1.35)+'" fill="'+color+'"/>';}).join('')+'</svg>';
 }
 const nums=(x,dec)=>Number.isFinite(x)?x.toFixed(dec):'';
-function metric([name,unit,color,data,dec=0],id,dateSlots){
- const latest=data.findLast(Number.isFinite);
- return '<button class="metric metric-grid" aria-expanded="false" aria-controls="'+id+'"><span class="label">'+name+'</span>'+spark(data,color)+'<span class="latest"><strong>'+(nums(latest,dec)||'—')+'</strong><span class="unit">'+unit+'</span></span></button><div class="values metric-grid" id="'+id+'" hidden><span class="secondary">有效日明细</span><div class="slots">'+dateSlots+data.map(v=>'<span>'+nums(v,dec)+'</span>').join('')+'</div><span class="secondary right">'+unit+'</span></div>';
+function metric([name,unit,color,field,dec=0],id,rows){
+ if(!rows.length)return `<div class="metric metric-grid"><span class="label">${name}</span><span class="secondary">暂无有效记录</span></div>`;
+ const days=rows.map(row=>row.day);
+ const data=rows.map(row=>row[field]);
+ const day=days.at(-1);
+ return `<button class="metric metric-grid" aria-expanded="false" aria-controls="${id}">
+  <span class="label">${name}</span>${spark(data,color)}
+  <span class="latest"><strong>${nums(data.at(-1),dec)}</strong><span class="unit">${unit}</span><time class="unit" datetime="${day}">${shortDate(day)}</time></span>
+ </button><div class="values metric-grid" id="${id}" hidden style="--heart-days:${days.length}">
+  <span class="secondary">有效日明细</span><div class="slots">${weekDateSlots(days)}${data.map(v=>'<span>'+nums(v,dec)+'</span>').join('')}</div><span class="secondary right">${unit}</span>
+ </div>`;
 }
 function weekDateSlots(days){
  return days.map((date,i)=>{
@@ -62,7 +82,6 @@ function weekDateSlots(days){
  }).join('');
 }
 const shortDate=day=>day.slice(5).replace('-','/');
-const activityPeriods=[30,7];
 let activityPeriod=activityPeriods[0];
 let renderActivity;
 let distanceSyncState=null;
@@ -98,17 +117,19 @@ function activityChart(days,values,color,dec){
   ${dateAxis}
  </div>`;
 }
-function activityTiles(days,records){
- const periodDays=days.slice(-activityPeriod);
+function activityTiles(series){
  return activityMetrics.map(([name,unit,color,field,dec=0])=>{
-  const values=periodDays.map(day=>finite(records.get(day)?.[field]));
+  const rows=series[field].slice(-activityPeriod);
+  const periodDays=rows.map(row=>row.day);
+  const values=rows.map(row=>row[field]);
   const latest=values.findLastIndex(Number.isFinite);
   const dateLabel=latest>=0?shortDate(periodDays[latest]):'—';
   const stamp=distanceSyncState;
   const source=stamp?.dates?.at(-1)===periodDays[latest]?(stamp?.selected==='phone'?' · 手机':stamp?.selected==='watch'?' · 手表':''):'';
   const notice=({failed:' · 更新失败',pending:' · 本次未收到',empty:' · 无新记录',partial:' · 部分更新',stored:' · 暂存',skipped:' · 跳过'})[stamp?.last_status]??'';
   const distanceStamp=field==='walking_running_km'?'<p class="distance-sync-note">数据 '+dateLabel+source+' · '+(stamp?.last_published_at?'上次写入 '+updateClock.format(new Date(stamp.last_published_at)):'尚未确认')+notice+'</p>':'';
-  const heading=`<h3>${name}</h3><p class="activity-reading">${nums(values[latest],dec)||'—'} <small>${unit}</small></p>${distanceStamp}`;
+  const date=latest>=0&&!distanceStamp?` <small><time datetime="${periodDays[latest]}">${dateLabel}</time></small>`:'';
+  const heading=`<h3>${name}</h3><p class="activity-reading">${nums(values[latest],dec)||'—'} <small>${unit}</small>${date}</p>${distanceStamp}`;
   const detail=latest<0?'':`<details class="activity-values"><summary>每日数值</summary><dl>${values.map((value,i)=>
    `<div><dt><time datetime="${periodDays[i]}">${shortDate(periodDays[i])}</time></dt><dd>${nums(value,dec)||'—'}</dd></div>`).join('')}</dl></details>`;
   return `<div class="activity-tile">${heading}${activityChart(periodDays,values,color,dec)}${detail}</div>`;
@@ -175,24 +196,23 @@ function sleepSection(days,rows){
    <div id="sleepFeedback"></div>
   </div></section>`;
 }
-function draw(calendarDays,records,energy,sleepRecords,activityRecords){
- const historyDays=activityRecords.map(row=>row.day);
- const rows=records.slice(-7);
- const days=rows.map(row=>row.day);
- const dateSlots = weekDateSlots(days);
- const byDay = new Map(activityRecords.map(row=>[row.day,row]));
- const heartTrend=days.length?`<div class="dates metric-grid"><span>有效日</span><div class="slots">${dateSlots}</div><span class="right">最新</span></div>
-  ${heartMetrics.map(([label,unit,color,field,dec],i)=>
-   metric([label,unit,color,rows.map(row=>row[field]>0?finite(row[field]):null),dec],'values-heart-'+i,dateSlots)
-  ).join('')}`:
+function draw(calendarDays,series,energy,sleepRecords){
+ const heartDays=heartMetrics.map(m=>series[m[3]].map(row=>row.day));
+ const days=heartDays[0];
+ // A shared date axis is truthful only if every point in every row lines up.
+ const aligned=heartDays.every(d=>d.length===days.length&&d.every((day,i)=>day===days[i]));
+ const axis=aligned?`<span>有效日</span><div class="slots">${weekDateSlots(days)}</div>`:
+  `<span>指标</span><span style="text-align:center">近 ${heartPeriod} 个有效日</span>`;
+ const heartTrend=heartDays.some(d=>d.length)?`<div class="dates metric-grid">${axis}<span class="right">最新</span></div>
+  ${heartMetrics.map((m,i)=>metric(m,'values-heart-'+i,series[m[3]])).join('')}`:
   '<p class="small heart-empty">暂无有效心脏记录</p>';
  dashboard.innerHTML=dailyEnergy(calendarDays,energy)+sleepSection(sleepRecords.map(row=>row.day),sleepRecords)+
  `<section class="activity-section"><div class="section-title"><h2>日常活动</h2>
   <div class="activity-periods" role="group" aria-label="日常活动趋势周期">${activityPeriods.map(period=>
    `<button type="button" data-activity-period="${period}" aria-pressed="${period===activityPeriod}" aria-controls="activityTiles">近 ${period} 个有效日</button>`).join('')}</div>
-  </div><div class="activity-tiles" id="activityTiles">${activityTiles(historyDays,byDay)}</div></section>`+
+  </div><div class="activity-tiles" id="activityTiles">${activityTiles(series)}</div></section>`+
  `<section style="--heart-days:${Math.max(1,days.length)}"><div class="section-title"><h2>心脏健康</h2></div>${heartTrend}</section>`;
- renderActivity=()=>{document.getElementById('activityTiles').innerHTML=activityTiles(historyDays,byDay);};
+ renderActivity=()=>{document.getElementById('activityTiles').innerHTML=activityTiles(series);};
 }
 dashboard.addEventListener('click',event=>{
  const periodButton=event.target.closest('[data-activity-period]');
@@ -206,7 +226,7 @@ dashboard.addEventListener('click',event=>{
   renderActivity();
   return;
  }
- const button=event.target.closest('.metric');
+ const button=event.target.closest('button.metric');
  if(!button)return;
  const detail=document.getElementById(button.getAttribute('aria-controls'));
  detail.hidden=!detail.hidden;
@@ -374,23 +394,19 @@ async function start(){
   renderSyncState(syncResult);
   const days=recentDays(2);
   const today=days.at(-1);
-  const [{data,error},{data:latest},{data:sleepData,error:sleepError},{data:activityData,error:activityError}]=await Promise.all([
-   validDayQuery(client,healthColumns).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0]),
+  const [{series,error},{data:latest},{data:sleepData,error:sleepError},energy]=await Promise.all([
+   loadTrends(client,today),
    checkedUpdate??latestUpdate(),
    client.from('health_daily').select('day,sleep_minutes,sleep_start,sleep_end,deep_minutes,core_minutes,rem_minutes,awake_minutes')
     .gt('sleep_minutes',0).lte('day',today).order('day',{ascending:false}).limit(7),
-   activityDayQuery(client).lte('day',today).order('day',{ascending:false}).limit(activityPeriods[0])
+   loadEnergy(client,today)
   ]);
   if(id!==refreshId)return;
-  if(error||sleepError||activityError){
+  if(error||sleepError){
    if(!background)status.textContent='健康记录读取失败，请刷新页面重试';
    return;
   }
-  const records=[...data].reverse();
   const sleepRecords=[...sleepData].reverse();
-  const activityRecords=[...activityData].reverse();
-  const energy=await loadEnergy(client,today);
-  if(id!==refreshId)return;
   refreshedDay=today;
   displayedUpdate=latest?.[0]?.updated_at??null;
   displayedSyncSignature=syncSignature(syncResult);
@@ -401,9 +417,9 @@ async function start(){
    time.textContent=updateClock.format(updated);
    status.replaceChildren('Apple 健康 · 最后更新时间 ',time);
   }else{
-   status.textContent=(records.length||sleepRecords.length||activityRecords.length)?'Apple 健康 · 最后更新时间 —':'等候 iPhone 上传健康数据';
+   status.textContent=(Object.values(series).some(rows=>rows.length)||sleepRecords.length)?'Apple 健康 · 最后更新时间 —':'等候 iPhone 上传健康数据';
   }
-  draw(days,records,energy,sleepRecords,activityRecords);
+  draw(days,series,energy,sleepRecords);
   feedback.attach(document.getElementById('sleepFeedback'),accountId,recentDays(60));
  }
  client.auth.onAuthStateChange((event,session)=>{
